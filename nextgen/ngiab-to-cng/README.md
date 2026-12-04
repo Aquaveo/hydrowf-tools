@@ -2,7 +2,7 @@
 
 Converts a finished NGIAB run folder (from ngiab-run) into cloud-native files. It writes `<run>_cng/`,
 named after the run folder so two conversions in one pipeline don't collide, in one of two formats
-(`--format`, a data lego each):
+(`--format`, a datatype each):
 
 - `ngen-cng` (the default): everything below.
 - `teehr-timeseries`: what an evaluation reads ([design](../../docs/design/teehr-evaluation.md)), see
