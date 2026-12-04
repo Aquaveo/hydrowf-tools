@@ -3,8 +3,8 @@
 Status: **implemented** (2026-11-21). Moved here from hydrowf-core (`docs/design/`, where it was merged
 as 4927989), beside the tools it designs. Builds on step 3, hydrowf-core
 `docs/design/formats-and-data-inputs.md` ("the core design" below): tool-declared formats (its Part A),
-data legos as inputs (its Part B) and reading in place (its Part D). Decided before this draft
-(2026-11-20): a generic `teehr-timeseries` data lego and a generic `teehr-evaluate` tool; metrics are a
+data sources as inputs (its Part B) and reading in place (its Part D). Decided before this draft
+(2026-11-20): a generic `teehr-timeseries` datatype and a generic `teehr-evaluate` tool; metrics are a
 pipeline input with defaults (a string with a pattern until a multi-choice port type exists); gage points
 come from the USGS site service. Decided 2026-11-21 (section 7): the NWM 3.0 retrospective as an
 optional baseline now; ngen location ids `ngen-<n>`; no USGS key on kind, a Secret on EKS; hourly
@@ -51,7 +51,7 @@ CIROH's ngiab-teehr (teehr 0.6.2) is the reference: it takes the crosswalk from 
 `add_epsilon`). It downloads observations, the NWM crosswalk and the NWM retrospective from the TEEHR-Cloud
 warehouse; we fetch observations from USGS and the NWM data from NOAA's public bucket.
 
-## 3. Part A: the `teehr-timeseries` data lego
+## 3. Part A: the `teehr-timeseries` datatype
 
 A directory, so any tool can write it without TEEHR installed:
 
@@ -68,7 +68,7 @@ crosswalk.parquet                 secondary_location_id, primary_location_id (us
   locations are written: the file holds what can be evaluated, not the whole network.
 - `manifest.json` adds `{teehr: {schema: "teehr.secondary_timeseries@<version>", configuration_name,
   variable_name, unit_name}}`, so a reader checks the version and names before reading the Parquet.
-- Data lego `teehr-timeseries@1.0.0`, `storage: {driver: stac, format: other}` (as `ngen-cng`).
+- Datatype `teehr-timeseries@1.0.0`, `storage: {driver: stac, format: other}` (as `ngen-cng`).
 
 ### ngiab-to-cng 0.4.0
 
@@ -174,6 +174,6 @@ the others; pinned by digest in the registry.
 | 1 | hydrowf-core | this design | |
 | 2 | hydrowf-tools | ngiab-to-cng 0.4.0: `--format`, `teehr-timeseries` writer, tests | 1 |
 | 3 | hydrowf-tools | teehr-evaluate 0.1.0: image (jars prefetched, non-root), tool, tests against a fixture; a USGS run marked for the network | 1 |
-| 4 | hydrowf-ogc | registry: the two data legos, the two tools, the two pipelines; run end to end on kind | 2, 3 |
+| 4 | hydrowf-ogc | registry: the two datatypes, the two tools, the two pipelines; run end to end on kind | 2, 3 |
 
 Each PR: tests first, gates, an independent review where it changes a public API or touches security.

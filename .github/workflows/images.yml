@@ -5,7 +5,7 @@ name: tool images
 #
 # Release a tool by pushing a tag <tool>/v<version> (e.g. ngiab-calibrate/v0.3.0): the tag is the
 # version. A published version is never replaced: a changed image needs a new tag. The job summary
-# gives the image's digest, which the lego registry (hydrowf-platform registry/legos.yaml) pins.
+# gives the image's digest, which the registry (hydrowf-ogc registry/entries.yaml) pins.
 # Pull requests build and scan the tools they change.
 #
 # The first publish of a tool creates a PRIVATE package: make it public once in GitHub -> Packages ->
@@ -99,4 +99,4 @@ jobs:
         run: |
           docker push "$IMAGE:$VERSION"
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")
-          echo "Published \`$digest\` (pin legos to this digest)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Published \`$digest\` (pin tools to this digest)" >> "$GITHUB_STEP_SUMMARY"
