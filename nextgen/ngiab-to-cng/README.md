@@ -20,6 +20,7 @@ named after the run folder so two conversions in one pipeline don't collide, in 
 | `hydrofabric/<layer>.parquet` | GeoParquet / Parquet | Every layer of the subset gpkg |
 | `gridded/forcings.zarr` | Zarr v3, zstd | `forcings/raw_gridded_data.nc`, CF `grid_mapping` with NWM's LCC on a 6,370,000 m sphere; chunks up to 256 x 256 cells and about 1 MiB |
 | `gridded/cog/<variable>_mean.tif`, `precip_rate_total.tif` | COG, zstd | One band each: every forcing variable's mean over the run, and the precipitation total in mm (from `precip_rate` in `mm s^-1` x the time step). A cell with a missing hour is NaN. The hourly grids are in `forcings.zarr`. |
+| `gridded/preview/<same names>.tif` | COG, deflate | Each COG for web maps (manifest `role: overview`): reprojected to EPSG:3857 and coloured with viridis from that COG's minimum to its maximum (the manifest's `range`), 4-band RGBA, a missing cell clear. STAC Browser draws these; the values are in `gridded/cog/`. |
 | `run/` | as is | What a rerun needs, copied byte for byte: `config/` (realization, `troute.yaml`, the gpkg, `cat_config/`), `forcings/forcings.nc` and `partitions_*.json`. `cng-to-ngen` turns it back into a run folder. A run folder with a symlink, FIFO or other special file under `config/` or `forcings/` is refused before anything is converted (those files would be copied or read as they are); a run that converts but can't be rebuilt (e.g. a file name outside `A-Z a-z 0-9 . _ -`) gets no `run/`, and `not_converted` says why. The gpkg and forcings are also in the cloud-native files above, but those conversions don't keep every column and attribute ngen reads. |
 | `manifest.json` | JSON | Manifest 0.4: `format: ngen-cng`, `run_metadata.txt`, SHA-256 of the inputs, each output with per-variable count/min/max, what was not converted, the hydrofabric's `bbox` in WGS84 degrees and the time series' `start_datetime`/`end_datetime` (UTC), and `rerun` (the files under `run/` with their SHA-256). hydrowf-ogc builds the job's STAC Item from it. |
 
@@ -42,7 +43,7 @@ named after the run folder so two conversions in one pipeline don't collide, in 
 - Refused before converting, in either format: a `--configuration-name` TEEHR uses for its own data
   (`usgs_observations`, `nwm30_retrospective`). In a pipeline the run has happened by then: the name is to be
   checked when the job is submitted, in hydrowf-ogc's registry.
-- Image: local `hydrowf/ngiab-to-cng:0.4.1` built from `Dockerfile`; dependencies pinned in `requirements.txt`
+- Image: local `hydrowf/ngiab-to-cng:0.5.0` built from `Dockerfile`; dependencies pinned in `requirements.txt`
   (from `requirements.in` with `uv pip compile`).
 
 ### teehr-timeseries
@@ -63,5 +64,6 @@ named after the run folder so two conversions in one pipeline don't collide, in 
   value is not a different step).
 - A run with no gaged flowpath writes both files empty and says so in `not_converted`.
 - `tests/teehr-timeseries.sh` checks it in containers, including that teehr 0.8.0 loads the output.
+- `tests/previews.sh` checks the COG previews in a container: CRS, bands, viridis ends, clear cells, manifest roles.
 
 TODO: measure RAM on a large run; publish the image.

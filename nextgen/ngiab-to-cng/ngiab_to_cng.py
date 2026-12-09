@@ -10,6 +10,8 @@ Output layout (under --output), --format ngen-cng (the default):
   gridded/forcings.zarr                                  forcings/raw_gridded_data.nc as Zarr v3
   gridded/cog/<variable>_<mean|total>.tif                one-band COGs: each variable's mean over the run,
                                                          and the precipitation total (mm)
+  gridded/preview/<variable>_<mean|total>.tif            each of those for web maps: EPSG:3857, viridis RGBA
+                                                         (role "overview"); the values are in gridded/cog/
 
 --format teehr-timeseries (what an evaluation reads; any model's tool can write it):
   manifest.json                    format, bbox and period of the gaged flowpaths, and `teehr` (schema and names)
@@ -29,6 +31,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -36,15 +39,20 @@ import pyogrio
 import rioxarray  # noqa: F401  (registers the .rio accessor)
 import xarray as xr
 from pyproj import CRS, Transformer
+from rasterio.enums import Resampling
 from zarr.codecs import ZstdCodec
 
 import icefabric_hydrofabric as hf
 
-TOOL_VERSION = "0.4.1"      # 0.4.1: refuses a configuration name TEEHR uses for its own data
+TOOL_VERSION = "0.5.0"      # 0.5.0: a web-map preview of each COG
 FORMATS = ("ngen-cng", "teehr-timeseries")      # the datatypes --format writes; the first is the default
 # 0.2: bbox (WGS84) and start/end_datetime, for the job's STAC Item. 0.3: `rerun`, the run inputs copied as is.
 # 0.4 (tool 0.4.0): `format`, the datatype written; teehr-timeseries adds `teehr`
-MANIFEST_VERSION = "0.4"
+# 0.5 (tool 0.5.0): an output may have a `role` (STAC asset roles): "overview" for a COG's web-map preview
+MANIFEST_VERSION = "0.5"
+# viridis (matplotlib's), at 9 evenly spaced stops: previews interpolate between them
+VIRIDIS = np.array([[0x44, 0x01, 0x54], [0x47, 0x2c, 0x7a], [0x3b, 0x51, 0x8b], [0x2c, 0x71, 0x8e], [0x21, 0x90, 0x8d],
+                    [0x27, 0xad, 0x81], [0x5c, 0xc8, 0x63], [0xaa, 0xdc, 0x32], [0xfd, 0xe7, 0x25]], dtype=float)
 RERUN_DIR = "run"
 PARQUET_OPTS = {"compression": "zstd", "compression_level": 6}
 # Time series Zarr chunks: at most this many locations, and about this many values (1 MiB of float32)
@@ -382,7 +390,31 @@ def write_gridded(raw_nc: Path, out_dir: Path) -> list[dict]:
         da.rio.to_raster(path, driver="COG", compress="ZSTD", overview_resampling="average")
         outputs.append({"path": str(path), "format": "cog", "variable": var, "statistic": stat,
                         "period": period, "time_steps": n_time, "units": units})
+        outputs.append(write_preview(da, out_dir / "preview" / path.name))
     return outputs
+
+
+def colorize(da: xr.DataArray) -> xr.DataArray:
+    """`da` (one band) as 4-band RGBA uint8: viridis from its own minimum to its maximum, a missing cell clear."""
+    values = da.values.astype(float)
+    finite = np.isfinite(values)
+    lo, hi = (values[finite].min(), values[finite].max()) if finite.any() else (0.0, 0.0)
+    t = np.where(finite, (values - lo) / (hi - lo) if hi > lo else 0.5, 0.0)
+    stops = np.linspace(0, 1, len(VIRIDIS))
+    rgb = np.stack([np.interp(t, stops, VIRIDIS[:, c]) for c in range(3)]) * finite
+    rgba = np.concatenate([rgb, finite[None] * 255.0]).round().astype(np.uint8)
+    return xr.DataArray(rgba, dims=("band", *da.dims), coords={"band": [1, 2, 3, 4], **{d: da[d] for d in da.dims}})
+
+
+def write_preview(da: xr.DataArray, path: Path) -> dict:
+    """`da` for web maps: in EPSG:3857 (the map's own CRS, so a browser needn't reproject NWM's sphere LCC) and
+    coloured, so a viewer needn't stretch floats. DEFLATE, which every browser GeoTIFF decoder reads."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    web = da.rio.reproject("EPSG:3857", resampling=Resampling.bilinear, nodata=np.nan)
+    rgba = colorize(web).rio.write_crs("EPSG:3857").rio.write_transform(web.rio.transform())
+    rgba.rio.to_raster(path, driver="COG", compress="DEFLATE", overview_resampling="nearest")
+    return {"path": str(path), "format": "cog", "role": "overview", "variable": da.name,
+            "colormap": "viridis", "range": [float(np.nanmin(web.values)), float(np.nanmax(web.values))]}
 
 
 def period(outputs: list[dict]) -> tuple[str, str] | None:
