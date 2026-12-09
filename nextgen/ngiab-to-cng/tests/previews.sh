@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# ngiab-to-cng's web-map previews, in a container, on ngiab-run's test folder: each gridded COG has a preview in
+# EPSG:3857, 4-band uint8 RGBA, viridis from the COG's minimum (#440154) to its maximum (#fde725), a missing
+# cell clear, listed in the manifest with role "overview"; the COG itself keeps its native grid and values.
+#
+#   nextgen/ngiab-to-cng/tests/previews.sh      (from the repository root; needs Docker)
+#
+# Image: hydrowf/ngiab-to-cng:0.5.0 (built from this folder), or TO_CNG.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
+TEST_RUN=$ROOT/nextgen/ngiab-run/tests/ngen-run
+TO_CNG=${TO_CNG:-hydrowf/ngiab-to-cng:0.5.0}
+ME="$(id -u):$(id -g)"
+
+W=$(mktemp -d)
+trap 'rm -rf "$W"' EXIT
+docker run --rm --network none --user "$ME" -v "$TEST_RUN:/in/ngen-run:ro" -v "$W:/out" "$TO_CNG" \
+  /in/ngen-run --output /out/cng --run-id test --configuration-name ngiab_test >/dev/null
+
+docker run --rm --network none --user "$ME" -v "$W:/w:ro" --entrypoint python "$TO_CNG" -I -c '
+import json
+import numpy as np
+import rasterio
+
+m = json.load(open("/w/cng/manifest.json"))
+assert m["manifest_version"] == "0.5", m["manifest_version"]
+cogs = [o for o in m["outputs"] if o["path"].startswith("gridded/cog/")]
+previews = {o["path"]: o for o in m["outputs"] if o.get("role") == "overview"}
+assert cogs and len(previews) == len(cogs), (len(cogs), sorted(previews))
+for cog in cogs:
+    path = cog["path"].replace("gridded/cog/", "gridded/preview/")
+    preview = previews[path]
+    assert preview["format"] == "cog" and preview["colormap"] == "viridis" and "role" not in cog, preview
+    with rasterio.open("/w/cng/" + cog["path"]) as src:
+        assert src.count == 1 and src.crs.to_epsg() != 3857 and src.dtypes[0] == "float32"
+    with rasterio.open("/w/cng/" + path) as src:
+        assert src.crs.to_epsg() == 3857 and src.count == 4 and set(src.dtypes) == {"uint8"}, (src.crs, src.dtypes)
+        assert src.compression.name.lower() == "deflate", src.compression
+        rgba = src.read()
+    seen = rgba[3] == 255
+    assert seen.any() and set(np.unique(rgba[3])) <= {0, 255}, np.unique(rgba[3])
+    assert not rgba[:3, ~seen].any(), "a clear cell has a colour"
+    colours = {tuple(int(c) for c in rgba[:3, y, x]) for y, x in zip(*np.nonzero(seen))}
+    lo, hi = preview["range"]
+    if hi > lo:                                    # a flat field is all one middle colour
+        assert (0x44, 0x01, 0x54) in colours and (0xfd, 0xe7, 0x25) in colours, (path, sorted(colours)[:3])
+print(f"previews: {len(previews)} COGs, each with an EPSG:3857 viridis RGBA overview")
+'
