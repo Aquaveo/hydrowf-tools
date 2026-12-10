@@ -44,7 +44,7 @@ from zarr.codecs import ZstdCodec
 
 import icefabric_hydrofabric as hf
 
-TOOL_VERSION = "0.6.0"      # 0.6.0: the run's chain of models in the manifest's properties
+TOOL_VERSION = "0.6.1"      # 0.6.1: the period is the simulated one; 0.6.0: the chain of models in properties
 FORMATS = ("ngen-cng", "teehr-timeseries")      # the datatypes --format writes; the first is the default
 # 0.2: bbox (WGS84) and start/end_datetime, for the job's STAC Item. 0.3: `rerun`, the run inputs copied as is.
 # 0.4 (tool 0.4.0): `format`, the datatype written; teehr-timeseries adds `teehr`
@@ -430,6 +430,17 @@ def period(outputs: list[dict]) -> tuple[str, str] | None:
                  for t in (first, last))
 
 
+FORCING_SERIES = "timeseries/forcings"     # the run's forcing, copied as is: it may span more than was simulated
+
+
+def simulated_period(outputs: list[dict]) -> tuple[str, str] | None:
+    """period() of what was simulated: a run on part of its forcing (a shorter window from saved preprocess
+    output) would otherwise say the forcing's whole span. The forcing's own span when nothing simulated has
+    a time."""
+    simulated = [o for o in outputs if not str(o["path"]).startswith(FORCING_SERIES)]
+    return period(simulated) or period(outputs)
+
+
 # A rerun file's path, as cng-to-ngen accepts it: relative, plain characters, no empty part (no `.`/`..`
 # below: they are refused separately)
 SAFE_PATH = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
@@ -718,7 +729,7 @@ def write_cng(args: argparse.Namespace, gpkg: Path) -> dict:
     if not_kept:                                # converted all the same; cng-to-ngen will say why it can't
         not_converted.append({"path": RERUN_DIR, "reason": f"not kept for a rerun: {not_kept}"})
     return {
-        **manifest_head(args, "ngen-cng", bbox, period(outputs)),
+        **manifest_head(args, "ngen-cng", bbox, simulated_period(outputs)),
         "run_metadata": read_run_metadata(run / "outputs/run_metadata.txt"),
         "inputs": [{"path": str(f.relative_to(run)), "sha256": sha256(f)} for f in inputs if f.exists()],
         "outputs": outputs,
