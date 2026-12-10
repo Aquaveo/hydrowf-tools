@@ -6,11 +6,11 @@
 #
 #   nextgen/ngiab-to-cng/tests/previews.sh      (from the repository root; needs Docker)
 #
-# Image: hydrowf/ngiab-to-cng:0.6.0 (built from this folder), or TO_CNG.
+# Image: hydrowf/ngiab-to-cng:0.6.1 (built from this folder), or TO_CNG.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 TEST_RUN=$ROOT/nextgen/ngiab-run/tests/ngen-run
-TO_CNG=${TO_CNG:-hydrowf/ngiab-to-cng:0.6.0}
+TO_CNG=${TO_CNG:-hydrowf/ngiab-to-cng:0.6.1}
 ME="$(id -u):$(id -g)"
 
 W=$(mktemp -d)
@@ -26,6 +26,9 @@ import rasterio
 m = json.load(open("/w/cng/manifest.json"))
 assert m["manifest_version"] == "0.6", m["manifest_version"]
 assert m["properties"] == {"ngen:formulation": "bmi_multi", "ngen:models": ["SLOTH", "NoahOWP", "CFE"]}, m.get("properties")
+# the period is what was simulated (the forcing, copied as is, may span more)
+sim = [o["value_time"] for o in m["outputs"] if o.get("value_time") and not o["path"].startswith("timeseries/forcings")]
+assert m["start_datetime"][:19] == min(s[0] for s in sim).replace(" ", "T"), (m["start_datetime"], sim)
 cogs = [o for o in m["outputs"] if o["path"].startswith("gridded/cog/")]
 previews = {o["path"]: o for o in m["outputs"] if o.get("role") == "overview"}
 assert cogs and len(previews) == len(cogs), (len(cogs), sorted(previews))
