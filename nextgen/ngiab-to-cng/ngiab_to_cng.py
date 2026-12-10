@@ -44,12 +44,14 @@ from zarr.codecs import ZstdCodec
 
 import icefabric_hydrofabric as hf
 
-TOOL_VERSION = "0.5.0"      # 0.5.0: a web-map preview of each COG
+TOOL_VERSION = "0.6.0"      # 0.6.0: the run's chain of models in the manifest's properties
 FORMATS = ("ngen-cng", "teehr-timeseries")      # the datatypes --format writes; the first is the default
 # 0.2: bbox (WGS84) and start/end_datetime, for the job's STAC Item. 0.3: `rerun`, the run inputs copied as is.
 # 0.4 (tool 0.4.0): `format`, the datatype written; teehr-timeseries adds `teehr`
 # 0.5 (tool 0.5.0): an output may have a `role` (STAC asset roles): "overview" for a COG's web-map preview
-MANIFEST_VERSION = "0.5"
+# 0.6 (tool 0.6.0): `properties`, copied into the STAC Item: ngen:formulation and ngen:models, the realization's
+MANIFEST_VERSION = "0.6"
+MAX_MODELS, MAX_NAME = 32, 200      # hydrowf-ogc's limits on a property: past them it would refuse the manifest
 # viridis (matplotlib's), at 9 evenly spaced stops: previews interpolate between them
 VIRIDIS = np.array([[0x44, 0x01, 0x54], [0x47, 0x2c, 0x7a], [0x3b, 0x51, 0x8b], [0x2c, 0x71, 0x8e], [0x21, 0x90, 0x8d],
                     [0x27, 0xad, 0x81], [0x5c, 0xc8, 0x63], [0xaa, 0xdc, 0x32], [0xfd, 0xe7, 0x25]], dtype=float)
@@ -587,6 +589,23 @@ def gage_bbox(gpkg: Path, flowpaths: list[str]) -> list[float] | None:
     return [float(v) for v in fps.to_crs("EPSG:4326").total_bounds]
 
 
+def model_chain(realization: Path) -> dict:
+    """The run's models, as its realization names them (the global formulation; per-catchment ones are left out):
+    {"ngen:formulation": "bmi_multi", "ngen:models": ["SLOTH", "NoahOWP", "CFE"]}, or {} when the file can't
+    be read or the chain doesn't fit hydrowf-ogc's limits (a manifest it refuses would give no STAC Item)."""
+    try:
+        formulation = json.loads(realization.read_text())["global"]["formulations"][0]
+        params = formulation.get("params", {})
+        modules = params.get("modules") or [{"name": formulation["name"], "params": params}]   # a single model
+        models = [str(m.get("params", {}).get("model_type_name") or m["name"]) for m in modules]
+        name = str(formulation["name"])
+    except (OSError, ValueError, LookupError, TypeError, AttributeError):
+        return {}
+    if not 0 < len(models) <= MAX_MODELS or any(len(text) > MAX_NAME for text in [name, *models]):
+        return {}
+    return {"ngen:formulation": name, "ngen:models": models}
+
+
 def manifest_head(args: argparse.Namespace, fmt: str, bbox: list[float] | None, span: tuple | None) -> dict:
     """The manifest fields both formats start with."""
     return {
@@ -598,6 +617,7 @@ def manifest_head(args: argparse.Namespace, fmt: str, bbox: list[float] | None, 
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         **({"bbox": bbox} if bbox else {}),
         **({"start_datetime": span[0], "end_datetime": span[1]} if span else {}),
+        **({"properties": chain} if (chain := model_chain(args.run_dir / "config/realization.json")) else {}),
     }
 
 
