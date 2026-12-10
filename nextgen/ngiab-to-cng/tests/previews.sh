@@ -2,14 +2,15 @@
 # ngiab-to-cng's web-map previews, in a container, on ngiab-run's test folder: each gridded COG has a preview in
 # EPSG:3857, 4-band uint8 RGBA, viridis from the COG's minimum (#440154) to its maximum (#fde725), a missing
 # cell clear, listed in the manifest with role "overview"; the COG itself keeps its native grid and values.
+# The manifest's properties name the run's chain of models (the test folder's: SLOTH NoahOWP CFE).
 #
 #   nextgen/ngiab-to-cng/tests/previews.sh      (from the repository root; needs Docker)
 #
-# Image: hydrowf/ngiab-to-cng:0.5.0 (built from this folder), or TO_CNG.
+# Image: hydrowf/ngiab-to-cng:0.6.0 (built from this folder), or TO_CNG.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 TEST_RUN=$ROOT/nextgen/ngiab-run/tests/ngen-run
-TO_CNG=${TO_CNG:-hydrowf/ngiab-to-cng:0.5.0}
+TO_CNG=${TO_CNG:-hydrowf/ngiab-to-cng:0.6.0}
 ME="$(id -u):$(id -g)"
 
 W=$(mktemp -d)
@@ -23,7 +24,8 @@ import numpy as np
 import rasterio
 
 m = json.load(open("/w/cng/manifest.json"))
-assert m["manifest_version"] == "0.5", m["manifest_version"]
+assert m["manifest_version"] == "0.6", m["manifest_version"]
+assert m["properties"] == {"ngen:formulation": "bmi_multi", "ngen:models": ["SLOTH", "NoahOWP", "CFE"]}, m.get("properties")
 cogs = [o for o in m["outputs"] if o["path"].startswith("gridded/cog/")]
 previews = {o["path"]: o for o in m["outputs"] if o.get("role") == "overview"}
 assert cogs and len(previews) == len(cogs), (len(cogs), sorted(previews))

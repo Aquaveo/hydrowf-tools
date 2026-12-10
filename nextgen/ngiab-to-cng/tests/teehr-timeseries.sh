@@ -5,12 +5,12 @@
 #
 #   nextgen/ngiab-to-cng/tests/teehr-timeseries.sh      (from the repository root; needs Docker)
 #
-# Images: hydrowf/ngiab-to-cng:0.5.0 (built from this folder) and an image with teehr 0.8.0 and its Spark
+# Images: hydrowf/ngiab-to-cng:0.6.0 (built from this folder) and an image with teehr 0.8.0 and its Spark
 # jars (TEEHR, see the teehr-evaluate tool; any image where `from teehr import Evaluation` works offline).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 TEST_RUN=$ROOT/nextgen/ngiab-run/tests/ngen-run      # one gaged flowpath: wb-2658, USGS 01031510
-TO_CNG=${TO_CNG:-hydrowf/ngiab-to-cng:0.5.0}
+TO_CNG=${TO_CNG:-hydrowf/ngiab-to-cng:0.6.0}
 TEEHR=${TEEHR:?set TEEHR to an image with teehr 0.8.0 (and its Spark jars) installed}
 ME="$(id -u):$(id -g)"
 
@@ -43,7 +43,7 @@ files = sorted(os.path.relpath(os.path.join(d, f), out) for d, _, fs in os.walk(
 assert files == ["crosswalk.parquet", "manifest.json", "timeseries/secondary.parquet"], files
 
 m = json.load(open(f"{out}/manifest.json"))
-assert m["tool"] == {"name": "ngiab-to-cng", "version": "0.5.0"} and m["manifest_version"] == "0.5", m["tool"]
+assert m["tool"] == {"name": "ngiab-to-cng", "version": "0.6.0"} and m["manifest_version"] == "0.6", m["tool"]
 assert m["format"] == "teehr-timeseries", m.get("format")
 t = m["teehr"]
 assert t["schema"].startswith("teehr.secondary_timeseries@0.8"), t
@@ -104,7 +104,7 @@ docker run --rm --network none --user "$ME" -v "$W/run:/in/ngen-run:ro" -v "$W:/
 py '
 import json, os
 m = json.load(open("/w/cng/manifest.json"))
-assert m["tool"]["version"] == "0.5.0" and m["format"] == "ngen-cng" and "rerun" in m, m["tool"]
+assert m["tool"]["version"] == "0.6.0" and m["format"] == "ngen-cng" and "rerun" in m, m["tool"]
 assert os.path.exists("/w/cng/timeseries/troute.parquet") and not os.path.exists("/w/cng/crosswalk.parquet")
 print("   ngen-cng, with rerun/ and timeseries/troute.parquet")
 ' || fail "default format"

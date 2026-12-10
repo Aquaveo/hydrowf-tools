@@ -43,7 +43,7 @@ named after the run folder so two conversions in one pipeline don't collide, in 
 - Refused before converting, in either format: a `--configuration-name` TEEHR uses for its own data
   (`usgs_observations`, `nwm30_retrospective`). In a pipeline the run has happened by then: the name is to be
   checked when the job is submitted, in hydrowf-ogc's registry.
-- Image: local `hydrowf/ngiab-to-cng:0.5.0` built from `Dockerfile`; dependencies pinned in `requirements.txt`
+- Image: local `hydrowf/ngiab-to-cng:0.6.0` built from `Dockerfile`; dependencies pinned in `requirements.txt`
   (from `requirements.in` with `uv pip compile`).
 
 ### teehr-timeseries
