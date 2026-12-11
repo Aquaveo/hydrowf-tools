@@ -44,7 +44,8 @@ from zarr.codecs import ZstdCodec
 
 import icefabric_hydrofabric as hf
 
-TOOL_VERSION = "0.6.1"      # 0.6.1: the period is the simulated one; 0.6.0: the chain of models in properties
+TOOL_VERSION = "0.7.0"      # 0.7.0: ngen:models has per-catchment formulations' models too, and ngen:overrides;
+                            # 0.6.1: the period is the simulated one; 0.6.0: the chain of models in properties
 FORMATS = ("ngen-cng", "teehr-timeseries")      # the datatypes --format writes; the first is the default
 # 0.2: bbox (WGS84) and start/end_datetime, for the job's STAC Item. 0.3: `rerun`, the run inputs copied as is.
 # 0.4 (tool 0.4.0): `format`, the datatype written; teehr-timeseries adds `teehr`
@@ -601,20 +602,28 @@ def gage_bbox(gpkg: Path, flowpaths: list[str]) -> list[float] | None:
 
 
 def model_chain(realization: Path) -> dict:
-    """The run's models, as its realization names them (the global formulation; per-catchment ones are left out):
-    {"ngen:formulation": "bmi_multi", "ngen:models": ["SLOTH", "NoahOWP", "CFE"]}, or {} when the file can't
-    be read or the chain doesn't fit hydrowf-ogc's limits (a manifest it refuses would give no STAC Item)."""
+    """The run's models, as its realization names them: every model it uses, the global formulation's first, then
+    any a catchment's own formulation adds, each once; and how many catchments have their own (ngen:overrides):
+    {"ngen:formulation": "bmi_multi", "ngen:models": ["SLOTH", "NoahOWP", "CFE", "bmi_lstm"], "ngen:overrides": 1},
+    or {} when the file can't be read or the chain doesn't fit hydrowf-ogc's limits (a manifest it refuses would
+    give no STAC Item)."""
     try:
-        formulation = json.loads(realization.read_text())["global"]["formulations"][0]
-        params = formulation.get("params", {})
-        modules = params.get("modules") or [{"name": formulation["name"], "params": params}]   # a single model
-        models = [str(m.get("params", {}).get("model_type_name") or m["name"]) for m in modules]
-        name = str(formulation["name"])
+        doc = json.loads(realization.read_text())
+        overrides = doc.get("catchments") or {}
+        formulations = [doc["global"]["formulations"][0], *(f for c in overrides.values() for f in c["formulations"])]
+        models: list[str] = []
+        for formulation in formulations:
+            params = formulation.get("params", {})
+            for module in params.get("modules") or [{"name": formulation["name"], "params": params}]:   # or one model
+                model = str(module.get("params", {}).get("model_type_name") or module["name"])
+                if model not in models:
+                    models.append(model)
+        name = str(formulations[0]["name"])
     except (OSError, ValueError, LookupError, TypeError, AttributeError):
         return {}
     if not 0 < len(models) <= MAX_MODELS or any(len(text) > MAX_NAME for text in [name, *models]):
         return {}
-    return {"ngen:formulation": name, "ngen:models": models}
+    return {"ngen:formulation": name, "ngen:models": models, "ngen:overrides": len(overrides)}
 
 
 def manifest_head(args: argparse.Namespace, fmt: str, bbox: list[float] | None, span: tuple | None) -> dict:
