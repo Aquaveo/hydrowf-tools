@@ -1,5 +1,9 @@
 # Different models in different catchments
 
+> The model catalog this design describes (a published config the builder checked connections against) is gone:
+> ngiab-run checks every connection against its own image's models instead, see
+> [run-time-connection-check.md](run-time-connection-check.md).
+
 Status: accepted 2026-12-16. Follows [module-connections.md](module-connections.md) (chains and their
 connections) and hydrowf-core design `realization-builder.md` (the model chain and the builder).
 

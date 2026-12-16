@@ -204,17 +204,29 @@ def test_run_2_7_0_without_a_realization_runs_the_folders_own(run_folder):  # no
     assert hello_ngen_args(done)[1][1:] == [str(run_folder), "auto", "4", "local"]
 
 
-@pytest.mark.parametrize("pipeline, version, inputs", [
-    ("hydrowf/ngiab-simulation", "0.16.0", {**INPUTS, "chains": CHAINS}),
-    ("hydrowf/ngiab-simulation-on-basin", "0.5.0", {**BASIN, "chains": CHAINS}),
-    ("hydrowf/ngiab-realization-run", "0.5.0",
-     {"ngen_run": "s3://my-bucket/runs/r1/", "realization": "alice/lstm@0.1.0"}),
-], ids=["simulation", "on-basin", "realization-run"])
-def test_the_pipelines_on_run_2_7_0_run_its_image(pipeline, version, inputs):
+RUN_28 = next(e for e in ENTRIES if e.id == "hydrowf/ngiab-run" and e.version == "2.8.0")
+REALIZATION_RUN = {"ngen_run": "s3://my-bucket/runs/r1/", "realization": "alice/lstm@0.1.0"}
+
+
+def test_run_2_8_0_is_2_7_0_with_the_connections_checked_in_its_image():
+    """Its image adds models.json, which ngiab_run.py checks the connections against (test_run_time_connections)."""
+    assert RUN_28.command == RUN_27.command and RUN_28.args == RUN_27.args and RUN_28.files == {}
+    assert [i.model_dump() for i in RUN_28.inputs] == [i.model_dump() for i in RUN_27.inputs]
+    assert [o.model_dump() for o in RUN_28.outputs] == [o.model_dump() for o in RUN_27.outputs]
+    assert RUN_28.image != RUN_27.image
+
+
+@pytest.mark.parametrize("pipeline, version, inputs, run", [
+    ("hydrowf/ngiab-realization-run", "0.5.0", REALIZATION_RUN, RUN_27),
+    ("hydrowf/ngiab-simulation", "0.18.0", {**INPUTS, "chains": CHAINS}, RUN_28),
+    ("hydrowf/ngiab-simulation-on-basin", "0.7.0", {**BASIN, "chains": CHAINS}, RUN_28),
+    ("hydrowf/ngiab-realization-run", "0.6.0", REALIZATION_RUN, RUN_28),
+], ids=["realization-run on 2.7.0", "simulation", "on-basin", "realization-run"])
+def test_the_pipelines_on_run_2_7_0_on_run_its_image(pipeline, version, inputs, run):
     config = KINDS.validate_python([{**LSTM, "id": "alice/lstm", "type": {**LSTM["type"], "version": "2.0.0"}}])
     entries = [*ENTRIES, *config]
     workflow = render(find_pipeline(entries, pipeline, version), entries, inputs, lambda image: None, name="job-1")
     runs = [t for name, t in templates(workflow).items() if name.startswith("step-run")]
-    assert runs and all(t["container"]["image"] == RUN_27.image for t in runs)
+    assert runs and all(t["container"]["image"] == run.image for t in runs)
     assert all(t["container"]["command"] == ["python3", "/opt/hydrowf/ngiab_run.py"] for t in runs)
     assert all(".hydrowf" not in json.dumps(t) for t in runs)            # no script staged in the work folder

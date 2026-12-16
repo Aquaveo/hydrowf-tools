@@ -1,5 +1,9 @@
 # Choosing how a model chain's modules connect
 
+> The model catalog this design describes (a published config the builder checked connections against) is gone:
+> ngiab-run checks every connection against its own image's models instead, see
+> [run-time-connection-check.md](run-time-connection-check.md).
+
 Status: accepted 2026-12-15; built in this repo: the entries in `nextgen/entries.yaml`, the builder in
 `nextgen/ngen-realization-builder/`, the probe in `nextgen/ngiab-models-catalog/`, the tests in
 `tests/test_module_connections.py`. (Written in hydrowf-core and built in hydrowf-ogc first; moved here with the

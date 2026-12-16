@@ -9,6 +9,11 @@ the folder with `outputs/ngen` and `outputs/troute` filled in.
   `--realization <file>` it writes the run's realization from that file (schema `hydrowf/ngen-realization` 1.0.0 or
   2.0.0) and checks it, then runs `HelloNGEN.sh` with the remaining arguments; without it, it runs `HelloNGEN.sh` as
   before
+- From 2.8.0, the checks include each module connection, against `/opt/hydrowf/models.json`: what the image's own
+  models take and give, written at build time by `probe.py` on `probe-run/` (one catchment's config for each model,
+  and a forcing file cut to one catchment and one time step). A misspelt input, a source nothing gives, a name two
+  sources give, or units ngen can't convert stop the step before ngen starts
+  ([run-time-connection-check.md](../../docs/design/run-time-connection-check.md))
 - No `baseCommand`: the arguments go to the image's ENTRYPOINT, `/ngen/HelloNGEN.sh`,
   in auto mode: `<run dir> auto <cores> local`
 - `coresMin` is the number of MPI processes
