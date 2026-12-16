@@ -1,0 +1,25 @@
+# Tests of the registry entries this repo seeds (tests/), not a package: hydrowf-core renders and checks them.
+[project]
+name = "hydrowf-tools"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = [
+  "hydrowf-core[argo]",
+  "pyyaml>=6",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "flake8>=7",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+hydrowf-core = { git = "https://github.com/Aquaveo/hydrowf-core", rev = "2b436e0" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]

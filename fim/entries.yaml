@@ -1,0 +1,13 @@
+# The flood inundation mapping (FIM) dev seed: the entries a dev registry starts with (python -m hydrowf_registry.seed).
+# Production publishes to the registry, which is the source of truth (hydrowf-core design
+# model-content-in-tools.md). Seed evaluation/, then fim/, then nextgen/.
+
+- kind: datatype
+  id: hydrowf/fim.depth-grids
+  version: 1.0.0
+  title: Flood depth grids
+  storage:
+    driver: stac
+    format: cog
+    extensions: [raster, projection]
+    properties: {datetime: run.end, "proj:epsg": manifest.crs}

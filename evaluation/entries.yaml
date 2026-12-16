@@ -1,0 +1,150 @@
+# The TEEHR evaluation dev seed: the entries a dev registry starts with (python -m hydrowf_registry.seed).
+# Production publishes to the registry, which is the source of truth (hydrowf-core design
+# model-content-in-tools.md). Seed evaluation/, then fim/, then nextgen/.
+
+- kind: datatype
+  id: hydrowf/teehr.secondary-timeseries
+  version: 1.0.0
+  title: Model time series (TEEHR schema)
+  storage:
+    driver: iceberg
+    tables:
+      secondary_timeseries:
+        columns:
+          - {name: location_id, type: string, required: true}
+          - {name: value_time, type: timestamp, required: true}
+          - {name: value, type: float}
+          - {name: configuration_name, type: string, required: true}
+        partition:
+          - {transform: month, column: value_time}
+          - {transform: identity, column: configuration_name}
+        sort: [location_id, value_time]
+
+# ---- TEEHR evaluation (hydrowf-tools docs/design/teehr-evaluation.md)
+
+# What an evaluation reads; any model's tool can write it (ngiab-to-cng --format teehr-timeseries for NextGen):
+# manifest.json, timeseries/secondary.parquet (TEEHR's schema and names), crosswalk.parquet (to usgs-<site>)
+- kind: datatype
+  id: hydrowf/teehr-timeseries
+  version: 1.0.0
+  title: Simulated time series for evaluation, with a crosswalk to USGS gages (TEEHR schema)
+  storage: {driver: stac, format: other}
+
+# teehr-evaluate's output: metrics.parquet, locations.parquet (the gages, GeoParquet) and manifest.json
+- kind: datatype
+  id: hydrowf/teehr-metrics
+  version: 1.0.0
+  title: TEEHR metrics per gage and configuration, and the gages evaluated
+  storage: {driver: stac, format: other}
+
+# From hydrowf-tools evaluation/teehr-evaluate. `command` is the image's whole ENTRYPOINT: entrypoint.sh gives
+# a uid the image doesn't name a user name, which Spark's Hadoop needs. Needs the internet (USGS, NOAA).
+- kind: tool
+  id: hydrowf/teehr-evaluate
+  version: 0.1.0
+  title: Evaluate simulated time series against USGS observations (TEEHR)
+  image: ghcr.io/aquaveo/teehr-evaluate@sha256:f220a40eda744089893a4eb35f7b6e5cea8747d8f175f3dd52d7c2fb9dad5915   # 0.1.0
+  command: [/app/entrypoint.sh, python, /app/teehr_evaluate.py]
+  args:
+    - "{timeseries}"
+    - --output
+    - "{workdir}/evaluation"
+    - --run-id
+    - "{run}"
+    - --metrics
+    - "{metrics}"
+    - --baseline
+    - "{baseline}"
+  inputs:
+    - {name: timeseries, type: dataset, data: hydrowf/teehr-timeseries}          # read in place with the step's keys
+    - {name: metrics, type: string, default: "kge,nse,relative_bias,rmsdr",
+       pattern: '(kge|kge_mod1|kge_mod2|nse|nnse|relative_bias|rmsdr|rmse|mae|pearson|r2|annual_peak_relative_bias)(,(kge|kge_mod1|kge_mod2|nse|nnse|relative_bias|rmsdr|rmse|mae|pearson|r2|annual_peak_relative_bias))*',
+       description: "distinct names, comma-separated, from kge, kge_mod1, kge_mod2, nse, nnse, relative_bias, rmsdr, rmse, mae, pearson, r2, annual_peak_relative_bias"}
+    - {name: baseline, type: enum, symbols: [none, nwm30_retrospective], default: none,
+       description: "nwm30_retrospective also evaluates the NWM 3.0 retrospective at the same gages (1979-02 to 2023-01)"}
+  outputs:
+    - {name: evaluation, type: directory, data: hydrowf/teehr-metrics, path: evaluation}
+  env:                                    # on the workdir, render's emptyDir: not the container's own layer
+    HOME: "{workdir}"                     # entrypoint.sh's passwd file, Spark's and Java's home
+    TMPDIR: "{workdir}"                   # the TEEHR evaluation's temporary folder
+  network: true
+  cpu: 2
+  # measured on kind with a one-gage input: 3.1 GiB peak, 3.6 GiB with the NWM baseline (Spark's JVM and
+  # Python's libraries, not the data); 4096 was OOMKilled (the pod's limit counts page cache too)
+  ram_mb: 6144
+
+- kind: pipeline
+  id: hydrowf/teehr-evaluation
+  version: 0.1.0
+  title: Evaluate an earlier job's simulated time series against USGS observations (TEEHR)
+  inputs:
+    - {name: timeseries, type: dataset, data: hydrowf/teehr-timeseries,
+       description: "the timeseries output of an earlier ngiab-evaluation job of yours (or any teehr-timeseries)"}
+    - {name: metrics, type: string, default: "kge,nse,relative_bias,rmsdr",
+       description: "distinct names, comma-separated, from kge, kge_mod1, kge_mod2, nse, nnse, relative_bias, rmsdr, rmse, mae, pearson, r2, annual_peak_relative_bias"}
+    - {name: baseline, type: enum, symbols: [none, nwm30_retrospective], default: none,
+       description: "nwm30_retrospective also evaluates the NWM 3.0 retrospective at the same gages (1979-02 to 2023-01)"}
+  steps:
+    - name: evaluate
+      tool: {id: hydrowf/teehr-evaluate, version: 0.1.0}
+      inputs:
+        timeseries: {input: timeseries}
+        metrics: {input: metrics}
+        baseline: {input: baseline}
+  outputs:
+    evaluation: {step: evaluate, output: evaluation}
+
+# 0.1.1: a repeated metric is dropped (the first kept), not refused: the pattern can't exclude repeats
+- kind: tool
+  id: hydrowf/teehr-evaluate
+  version: 0.1.1
+  title: Evaluate simulated time series against USGS observations (TEEHR)
+  image: ghcr.io/aquaveo/teehr-evaluate@sha256:3e0a61cfcdf8a9d7338759e2044202b2652465c077ac9da735d4376e1796e443   # 0.1.1
+  command: [/app/entrypoint.sh, python, /app/teehr_evaluate.py]
+  args:
+    - "{timeseries}"
+    - --output
+    - "{workdir}/evaluation"
+    - --run-id
+    - "{run}"
+    - --metrics
+    - "{metrics}"
+    - --baseline
+    - "{baseline}"
+  inputs:
+    - {name: timeseries, type: dataset, data: hydrowf/teehr-timeseries}          # read in place with the step's keys
+    - {name: metrics, type: string, default: "kge,nse,relative_bias,rmsdr",
+       pattern: '(kge|kge_mod1|kge_mod2|nse|nnse|relative_bias|rmsdr|rmse|mae|pearson|r2|annual_peak_relative_bias)(,(kge|kge_mod1|kge_mod2|nse|nnse|relative_bias|rmsdr|rmse|mae|pearson|r2|annual_peak_relative_bias))*',
+       description: "comma-separated, from kge, kge_mod1, kge_mod2, nse, nnse, relative_bias, rmsdr, rmse, mae, pearson, r2, annual_peak_relative_bias; a repeated name is dropped"}
+    - {name: baseline, type: enum, symbols: [none, nwm30_retrospective], default: none,
+       description: "nwm30_retrospective also evaluates the NWM 3.0 retrospective at the same gages (1979-02 to 2023-01)"}
+  outputs:
+    - {name: evaluation, type: directory, data: hydrowf/teehr-metrics, path: evaluation}
+  env:                                    # as 0.1.0: on the workdir, render's emptyDir
+    HOME: "{workdir}"
+    TMPDIR: "{workdir}"
+  network: true
+  cpu: 2
+  ram_mb: 6144                            # as 0.1.0: 3.6 GiB measured at peak with the NWM baseline
+
+# 0.2.0: teehr-evaluate 0.1.1
+- kind: pipeline
+  id: hydrowf/teehr-evaluation
+  version: 0.2.0
+  title: Evaluate an earlier job's simulated time series against USGS observations (TEEHR)
+  inputs:
+    - {name: timeseries, type: dataset, data: hydrowf/teehr-timeseries,
+       description: "the timeseries output of an earlier ngiab-evaluation job of yours (or any teehr-timeseries)"}
+    - {name: metrics, type: string, default: "kge,nse,relative_bias,rmsdr",
+       description: "comma-separated, from kge, kge_mod1, kge_mod2, nse, nnse, relative_bias, rmsdr, rmse, mae, pearson, r2, annual_peak_relative_bias; a repeated name is dropped"}
+    - {name: baseline, type: enum, symbols: [none, nwm30_retrospective], default: none,
+       description: "nwm30_retrospective also evaluates the NWM 3.0 retrospective at the same gages (1979-02 to 2023-01)"}
+  steps:
+    - name: evaluate
+      tool: {id: hydrowf/teehr-evaluate, version: 0.1.1}
+      inputs:
+        timeseries: {input: timeseries}
+        metrics: {input: metrics}
+        baseline: {input: baseline}
+  outputs:
+    evaluation: {step: evaluate, output: evaluation}

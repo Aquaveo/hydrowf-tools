@@ -1,6 +1,8 @@
 # local test data and cwltool outputs
 **/tests/*/
 !**/tests/*.yml
+# the seed tests' fixtures (tests/ at the top) are not local data
+!/tests/fixtures/
 teehr/
 *.tmp
 
