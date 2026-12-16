@@ -1,9 +1,10 @@
 """Write the model catalog (schema hydrowf/ngen-model-catalog) of one NGIAB image: each model chain model's BMI inputs
 and outputs with their units, the forcing variables, and which units ngen can convert between (hydrowf-core design
-module-connections.md 3.2), published in the registry as hydrowf/ngiab-models-catalog. Run by a maintainer in a container of the image, from a run folder ngiab-models prepared:
+module-connections.md 3.2), published in the registry as hydrowf/ngiab-models-catalog. This tool's image is that
+ngen image plus this script; a maintainer runs it on a run folder ngiab-models prepared:
 
-    docker run --rm --network none -v <run folder>:/src:ro -v $PWD/nextgen/ngiab-run/catalog:/p:ro --entrypoint sh <image> \
-        -c 'cp -r /src /work && cd /work && python3 /p/probe.py <image>' > catalog.json
+    docker run --rm --network none -v <run folder>:/src:ro ghcr.io/aquaveo/ngiab-models-catalog:<version> \
+        <the ngen image, as the catalog should name it> > catalog.json
 
 Each model is initialized on one catchment's config file and asked through its own BMI; C++ models (casam, sloth)
 can't be called from Python, so theirs are written here from their source."""
