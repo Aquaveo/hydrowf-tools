@@ -2933,6 +2933,35 @@
   cpu: 1
   ram_mb: 2048
 
+
+- kind: tool
+  id: hydrowf/ngen-realization-builder
+  version: 0.3.0                                        # 0.2.0's build_realization.py, in this tool's own image
+  title: Build a NextGen realization from a model chain (the NGIAB preprocessor's own code), with its connections
+  image: ghcr.io/aquaveo/ngen-realization-builder@sha256:487ae29c0cec181de1e76a2f81bc4a6d24efead0e1be07ba7e385e6d0d54499a
+  command: [python3, /opt/hydrowf/build_realization.py]
+  env:
+    HOME: '{workdir}'
+  args: ['{chain}', '{catalog}', '{workdir}/realization.json']
+  inputs:
+  - name: chain
+    type: config
+    schemas:
+    - {id: hydrowf/ngen-model-chain, version: 1.0.0}
+    - {id: hydrowf/ngen-model-chain, version: 1.1.0}
+  - name: catalog
+    type: config
+    schemas:
+    - {id: hydrowf/ngen-model-catalog, version: 1.0.0}
+  outputs:
+  - name: realization
+    type: file
+    data: hydrowf/ngen-realization-file
+    path: realization.json
+  memoizable: true
+  cpu: 1
+  ram_mb: 2048
+
 # 2.4.0: the realization can come from a file an earlier step wrote (realization_file) instead of a config, and
 # the realization about to run is always saved, without its per-run keys, as the `realization` output. With
 # neither, the folder must hold one readable realization (2.1.1 handed it to HelloNGEN.sh unread).
@@ -4046,6 +4075,41 @@
   cpu: 4
   ram_mb: 4096
 
+
+- kind: tool
+  id: hydrowf/ngiab-run
+  version: 2.7.0                                        # 2.6.0's ngiab_run.py, in this tool's own image
+  title: NextGen run (NGIAB)
+  image: ghcr.io/aquaveo/ngiab-run@sha256:84000c2c3b6400f6ba700da78c3ce3c646be6e894e1492a112e0e80c02fc9ae8
+  command: [python3, /opt/hydrowf/ngiab_run.py]
+  args:
+  - when: realization
+    args: [--realization, '{realization}']
+  - '{ngen_run}'
+  - auto
+  - '{cpu}'
+  - local
+  inputs:
+  - name: ngen_run
+    type: directory
+    data: hydrowf/ngen-run
+    path: ngen-run
+  - name: realization
+    type: file
+    data: hydrowf/ngen-realization-file
+    path: inputs/realization.json
+    optional: true
+    description: the model setup (an ngen realization without time, forcing, output_root or routing; catchments may have
+      their own formulations), a saved config or a file an earlier step wrote; without it, the run folder's own
+      realization runs
+  outputs:
+  - name: ngen_run
+    type: directory
+    data: hydrowf/ngen-run
+    path: ngen-run
+  cpu: 4
+  ram_mb: 4096
+
 # realization-run 0.4.0, simulation 0.14.0, on-basin 0.3.0: on ngiab-run 2.6.0; realization-run no longer hands the
 # given config back as an output.
 - kind: pipeline
@@ -4068,6 +4132,39 @@
   steps:
   - name: run
     tool: {id: hydrowf/ngiab-run, version: 2.6.0}
+    inputs:
+      ngen_run: {input: ngen_run}
+      realization: {input: realization}
+  - name: convert
+    tool: {id: hydrowf/ngiab-to-cng, version: 0.7.0}
+    inputs:
+      ngen_run: {step: run, output: ngen_run}
+      configuration_name: {input: configuration_name}
+  outputs:
+    run: {step: run, output: ngen_run}
+    cng: {step: convert, output: cng}
+
+
+- kind: pipeline
+  id: hydrowf/ngiab-realization-run
+  version: 0.5.0                                        # on the tools' own images
+  title: Run NextGen on a saved run folder with a realization config, convert to cloud-native files
+  inputs:
+  - name: ngen_run
+    type: directory
+    data: hydrowf/ngen-run
+    description: 'a preprocessed run folder: its forcings, catchment files and dates are used as they are'
+  - name: realization
+    type: config
+    schemas:
+    - {id: hydrowf/ngen-realization, version: 2.0.0}
+    description: the model setup; its init_config files must be in the run folder
+  - name: configuration_name
+    type: string
+    default: ngiab
+  steps:
+  - name: run
+    tool: {id: hydrowf/ngiab-run, version: 2.7.0}
     inputs:
       ngen_run: {input: ngen_run}
       realization: {input: realization}
@@ -4222,6 +4319,26 @@
   outputs:
     realization: {step: build-realization, output: realization}
 
+
+- kind: pipeline
+  id: hydrowf/ngen-build-realization
+  version: 0.3.0                                        # on the tools' own images
+  title: Build a NextGen realization from a model chain, to save as a config
+  inputs:
+  - name: chain
+    type: config
+    schemas:
+    - {id: hydrowf/ngen-model-chain, version: 1.0.0}
+    - {id: hydrowf/ngen-model-chain, version: 1.1.0}
+  steps:
+  - name: build-realization
+    tool: {id: hydrowf/ngen-realization-builder, version: 0.3.0}
+    inputs:
+      chain: {input: chain}
+      catalog: {config: {id: hydrowf/ngiab-models-catalog, version: 1.0.0}}
+  outputs:
+    realization: {step: build-realization, output: realization}
+
 - kind: pipeline
   id: hydrowf/ngiab-simulation
   version: 0.15.0
@@ -4291,6 +4408,76 @@
     cng: {step: convert, output: cng}
     realization: {step: chain-to-realization, output: realization}
 
+
+- kind: pipeline
+  id: hydrowf/ngiab-simulation
+  version: 0.16.0                                       # on the tools' own images
+  title: Cut the basin, prepare its data, build and run NextGen for each chosen model chain, convert each to
+    cloud-native files
+  inputs:
+  - name: feature
+    type: string
+  - name: start_date
+    type: string
+  - name: end_date
+    type: string
+  - name: hydrofabric
+    type: file
+    data: hydrowf/hydrofabric-gpkg
+  - name: hydrofabric_graph
+    type: file
+    data: hydrowf/hydrofabric-graph
+    optional: true
+    description: without it, the preprocessor builds the graph from the gpkg
+  - name: chains
+    type: config
+    many: true
+    schemas:
+    - {id: hydrowf/ngen-model-chain, version: 1.0.0}
+    - {id: hydrowf/ngen-model-chain, version: 1.1.0}
+    description: 'the model chains: each is built into a realization and run on the same prepared folder, as its own
+      branch'
+  - name: configuration_name
+    type: string
+    default_from: chains
+    description: the name its results carry in TEEHR; left empty, each branch is named after its chain (with several,
+      leave it empty)
+  steps:
+  - name: subset
+    tool: {id: hydrowf/ngiab-subset, version: 0.1.0}
+    inputs:
+      feature: {input: feature}
+      hydrofabric: {input: hydrofabric}
+      hydrofabric_graph: {input: hydrofabric_graph}
+  - name: prepare-model-data
+    tool: {id: hydrowf/ngiab-model-data, version: 0.1.0}
+    inputs:
+      basin: {step: subset, output: basin}
+      start_date: {input: start_date}
+      end_date: {input: end_date}
+      models: {value: [sloth, nom, cfe, casam, snow17, sac-sma, lstm, lstm_rust, dhbv2]}
+  - name: chain-to-realization
+    tool: {id: hydrowf/ngen-realization-builder, version: 0.3.0}
+    for_each: chains
+    inputs:
+      chain: {input: chains}
+      catalog: {config: {id: hydrowf/ngiab-models-catalog, version: 1.0.0}}
+  - name: run
+    tool: {id: hydrowf/ngiab-run, version: 2.7.0}
+    inputs:
+      ngen_run: {step: prepare-model-data, output: ngen_run}
+      realization: {step: chain-to-realization, output: realization}
+  - name: convert
+    tool: {id: hydrowf/ngiab-to-cng, version: 0.7.0}
+    inputs:
+      ngen_run: {step: run, output: ngen_run}
+      configuration_name: {input: configuration_name}
+  outputs:
+    basin: {step: subset, output: basin}
+    run: {step: run, output: ngen_run}
+    cng: {step: convert, output: cng}
+    realization: {step: chain-to-realization, output: realization}
+
 - kind: pipeline
   id: hydrowf/ngiab-simulation-on-basin
   version: 0.4.0
@@ -4334,6 +4521,63 @@
       catalog: {config: {id: hydrowf/ngiab-models-catalog, version: 1.0.0}}
   - name: run
     tool: {id: hydrowf/ngiab-run, version: 2.6.0}
+    inputs:
+      ngen_run: {step: prepare-model-data, output: ngen_run}
+      realization: {step: chain-to-realization, output: realization}
+  - name: convert
+    tool: {id: hydrowf/ngiab-to-cng, version: 0.7.0}
+    inputs:
+      ngen_run: {step: run, output: ngen_run}
+      configuration_name: {input: configuration_name}
+  outputs:
+    run: {step: run, output: ngen_run}
+    cng: {step: convert, output: cng}
+    realization: {step: chain-to-realization, output: realization}
+
+
+- kind: pipeline
+  id: hydrowf/ngiab-simulation-on-basin
+  version: 0.5.0                                        # on the tools' own images
+  title: Prepare a saved basin's data, build and run NextGen for each chosen model chain, convert each to cloud-native
+    files
+  inputs:
+  - name: basin
+    type: directory
+    data: hydrowf/ngen-basin
+    description: a basin cut earlier (ngiab-simulation's `basin`, kept and published), or one edited by hand
+  - name: start_date
+    type: string
+  - name: end_date
+    type: string
+  - name: chains
+    type: config
+    many: true
+    schemas:
+    - {id: hydrowf/ngen-model-chain, version: 1.0.0}
+    - {id: hydrowf/ngen-model-chain, version: 1.1.0}
+    description: 'the model chains: each is built into a realization and run on the same prepared folder, as its own
+      branch'
+  - name: configuration_name
+    type: string
+    default_from: chains
+    description: the name its results carry in TEEHR; left empty, each branch is named after its chain (with several,
+      leave it empty)
+  steps:
+  - name: prepare-model-data
+    tool: {id: hydrowf/ngiab-model-data, version: 0.1.0}
+    inputs:
+      basin: {input: basin}
+      start_date: {input: start_date}
+      end_date: {input: end_date}
+      models: {value: [sloth, nom, cfe, casam, snow17, sac-sma, lstm, lstm_rust, dhbv2]}
+  - name: chain-to-realization
+    tool: {id: hydrowf/ngen-realization-builder, version: 0.3.0}
+    for_each: chains
+    inputs:
+      chain: {input: chains}
+      catalog: {config: {id: hydrowf/ngiab-models-catalog, version: 1.0.0}}
+  - name: run
+    tool: {id: hydrowf/ngiab-run, version: 2.7.0}
     inputs:
       ngen_run: {step: prepare-model-data, output: ngen_run}
       realization: {step: chain-to-realization, output: realization}
