@@ -1,18 +1,35 @@
 # hydrowf-tools
 
-CWL v1.2 descriptions of the containerized tools hydrowf runs (NextGen and FIM),
-and the pipelines built from them.
+The containerized tools hydrowf runs (NextGen, FIM, evaluation): their images, their CWL v1.2 descriptions,
+and the registry entries a dev registry starts with. The hydrowf platform (hydrowf-core, -ogc, -registry, -py, the
+studio) knows no model: everything model-specific lives here (hydrowf-core design `model-content-in-tools.md`).
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `nextgen/<tool>/` | `<tool>.cwl`, `tests/job.yml`, `README.md` |
+| `nextgen/<tool>/` | `<tool>.cwl`, `tests/job.yml`, `README.md`; a `Dockerfile` (and the tool's script) when we build its image |
 | `fim/<tool>/` | same, for FIM tools |
 | `evaluation/<tool>/` | same, for model-agnostic evaluation tools (e.g. `teehr-evaluate`) |
 | `pipelines/` | CWL Workflows that chain tools |
+| `<group>/entries.yaml` | the dev seed: the group's registry entries (tools, datatypes, schemas, configs, data, pipelines) |
+| `tests/` | tests of the seed and of the scripts its tools run (`uv run --python 3.12 pytest`) |
 | `hints/` | the `hydrowf:` hint vocabulary and the supported CWL subset |
 | `docs/design/` | designs of the tools here (e.g. [TEEHR evaluation](docs/design/teehr-evaluation.md)) |
+
+## The dev seed
+
+In production the registry is the source of truth: entries are published to it (SDK, studio). A dev registry
+starts from the seed files, in this order, since each group uses only the ones before it:
+
+```sh
+for group in evaluation fim nextgen; do
+  python -m hydrowf_registry.seed $group/entries.yaml      # in the registry's environment (e.g. its container)
+done
+```
+
+A new tool version or pipeline version is a new entry here; a stored version is never changed. `tests/test_seed.py`
+checks the files load, check and keep that order.
 
 ## Conventions
 
