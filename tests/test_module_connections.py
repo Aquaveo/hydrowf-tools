@@ -1,7 +1,9 @@
 """A model chain's connections (hydrowf-core design module-connections.md): the model catalog, chain schema 1.1.0,
-and the realization builder 0.2.0's script, run as the step runs it against a stand-in for the preprocessor's
-data_processing that builds upstream's own sloth -> nom -> cfe realization."""
+and the realization builder 0.3.0, its image's script (nextgen/ngen-realization-builder/) run with the step's
+arguments against a stand-in for the preprocessor's data_processing that builds upstream's own sloth -> nom -> cfe
+realization."""
 import json
+import re
 import subprocess
 import sys
 
@@ -10,7 +12,7 @@ from test_ngen_realization import FIXTURES, portable
 
 from hydrowf_core.models.entries import config_problems
 from hydrowf_core.adapters.argo import render
-from seed import find_pipeline, load_entries
+from seed import ROOT, find_pipeline, load_entries
 from test_realization_builder import SLOTH_NOM_CFE, STUB
 
 ENTRIES = load_entries()
@@ -20,7 +22,8 @@ def entry(id, version):
     return next(e for e in ENTRIES if e.id == id and e.version == version)
 
 
-BUILDER = entry("hydrowf/ngen-realization-builder", "0.2.0")
+BUILDER = entry("hydrowf/ngen-realization-builder", "0.3.0")
+SCRIPT = ROOT / "nextgen" / "ngen-realization-builder" / "build_realization.py"     # what its image runs
 CATALOG = entry("hydrowf/ngiab-models-catalog", "1.0.0")
 CHAIN_10 = entry("hydrowf/ngen-model-chain", "1.0.0").json_schema
 CHAIN_11 = entry("hydrowf/ngen-model-chain", "1.1.0").json_schema
@@ -35,18 +38,19 @@ STUB_SLOTH = ("ALL_SLOTH_MODEL_PARAMS = {'sloth_ice_fraction_schaake': '(1,doubl
 
 
 def build(tmp_path, chain, built=SLOTH_NOM_CFE, catalog=CATALOG.value):
-    """Builder 0.2.0's script, run with its tool's argv on the stand-in: (the finished process, the realization)."""
+    """The builder image's script, run with builder 0.3.0's arguments on the stand-in: (the finished process, the
+    realization)."""
     package = tmp_path / "lib" / "data_processing"
     package.mkdir(parents=True)
     for name, text in STUB.items():
         (package / name).write_text(STUB_SLOTH + text if name == "create_realization.py" else text)
     script = tmp_path / "build_realization.py"
-    script.write_text(BUILDER.files[".hydrowf/build_realization.py"])
+    script.write_text(SCRIPT.read_text())
     (tmp_path / "chain.json").write_text(json.dumps(chain))
     (tmp_path / "catalog.json").write_text(json.dumps(catalog))
-    argv = BUILDER.argv({"chain": str(tmp_path / "chain.json"), "catalog": str(tmp_path / "catalog.json"),
-                         "workdir": str(tmp_path), "cpu": 1, "run": "r"})
-    argv[0] = str(script)
+    values = {"chain": str(tmp_path / "chain.json"), "catalog": str(tmp_path / "catalog.json"),
+              "workdir": str(tmp_path), "cpu": 1, "run": "r"}
+    argv = [str(script), *BUILDER.argv(values)]
     code = (f"import runpy, sys; sys.path.insert(0, {str(tmp_path / 'lib')!r}); sys.argv = {argv!r}; "
             "runpy.run_path(sys.argv[0], run_name='__main__')")
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True,
@@ -192,6 +196,7 @@ def test_the_catalog_is_a_catalog_of_every_chain_model_in_the_image_ngiab_run_ru
     assert config_problems(CATALOG.value, schema) == []
     assert set(CATALOG.value["models"]) == set(CHAIN_11["properties"]["models"]["items"]["enum"])
     assert CATALOG.value["image"] == entry("hydrowf/ngiab-run", "2.6.0").image
+    assert CATALOG.value["image"] == base(ROOT / "nextgen" / "ngiab-run" / "Dockerfile")     # what 2.7.0's image is on
     units = {u for m in CATALOG.value["models"].values() for side in ("inputs", "outputs") for u in m[side].values()}
     assert units - {""} <= set(CATALOG.value["units"])
 
@@ -218,42 +223,58 @@ def test_every_name_upstreams_wiring_uses_is_in_the_catalog(chain):
             assert key in known["inputs"] and name in offered or key in known["outputs"], (model, key, name)
 
 
-def test_the_builders_script_has_nothing_argo_would_evaluate():
-    [script] = BUILDER.files.values()
-    assert "{{" not in script and "$(" not in script
+def base(dockerfile):
+    """The image a Dockerfile builds on."""
+    return re.search(r"^FROM (\S+)", dockerfile.read_text(), re.M).group(1)
+
+
+def ngen_image(image):
+    """The NGIAB ngen image whose models an ngiab-run image runs: its own, or (2.7.0 on) the one its Dockerfile
+    is on."""
+    if image.startswith("ghcr.io/aquaveo/ngiab-run@"):
+        return base(ROOT / "nextgen" / "ngiab-run" / "Dockerfile")
+    return image
+
+
+def test_the_builder_runs_its_images_script():
+    assert BUILDER.files == {} and BUILDER.command == ["python3", "/opt/hydrowf/build_realization.py"]
+    assert f"COPY {SCRIPT.name} /opt/hydrowf/" in (SCRIPT.parent / "Dockerfile").read_text()
 
 
 # ---- the pipelines
 
-NEW = [("hydrowf/ngen-build-realization", "0.2.0"), ("hydrowf/ngiab-simulation", "0.15.0"),
-       ("hydrowf/ngiab-simulation-on-basin", "0.4.0")]
+NEW = [("hydrowf/ngen-build-realization", "0.2.0", "0.2.0"), ("hydrowf/ngiab-simulation", "0.15.0", "0.2.0"),
+       ("hydrowf/ngiab-simulation-on-basin", "0.4.0", "0.2.0"), ("hydrowf/ngen-build-realization", "0.3.0", "0.3.0"),
+       ("hydrowf/ngiab-simulation", "0.16.0", "0.3.0"), ("hydrowf/ngiab-simulation-on-basin", "0.5.0", "0.3.0")]
 CHAINS_USED = ["hydrowf/sloth-nom-cfe-chain@0.1.0", "hydrowf/sloth-nom-cfe-raw-rain-chain@0.1.0"]
 
 
-@pytest.mark.parametrize("pipeline", NEW, ids=lambda p: p[0].split("/")[1])
+@pytest.mark.parametrize("pipeline", NEW, ids=lambda p: f"{p[0].split('/')[1]}@{p[1]}")
 def test_the_pipelines_take_either_chain_version_and_pin_the_catalog_of_the_image_they_run(pipeline):
-    found = find_pipeline(ENTRIES, *pipeline)
+    found = find_pipeline(ENTRIES, *pipeline[:2])
     chains = next(p for p in found.inputs if p.name in ("chain", "chains"))
     assert [f"{s.id}@{s.version}" for s in chains.schemas] == [
         "hydrowf/ngen-model-chain@1.0.0", "hydrowf/ngen-model-chain@1.1.0"]
     [builder] = [s for s in found.steps if s.tool.id == BUILDER.id]
-    assert builder.tool.version == "0.2.0"
+    assert builder.tool.version == pipeline[2]
     assert builder.inputs["catalog"].config.key() == (CATALOG.id, CATALOG.version)
-    images = {entry(s.tool.id, s.tool.version).image for s in found.steps if s.tool.id == "hydrowf/ngiab-run"}
-    assert images <= {CATALOG.value["image"]}       # a new NGIAB image needs a catalog probed in it
+    runs = {entry(s.tool.id, s.tool.version).image for s in found.steps if s.tool.id == "hydrowf/ngiab-run"}
+    assert {ngen_image(image) for image in runs} <= {CATALOG.value["image"]}   # a new one needs a catalog probed in it
 
 
 def test_each_branch_builds_its_chain_with_the_catalog():
     values = {"feature": "gage-01031510", "start_date": "2017-10-01", "end_date": "2017-10-08",
               "hydrofabric": "s3://my-bucket/hf.gpkg", "chains": CHAINS_USED}
-    workflow = render(find_pipeline(ENTRIES, "hydrowf/ngiab-simulation", "0.15.0"), ENTRIES, values,
+    workflow = render(find_pipeline(ENTRIES, "hydrowf/ngiab-simulation", "0.16.0"), ENTRIES, values,
                       lambda image: None, name="job-1")
     steps = {t["name"]: t for t in workflow["spec"]["templates"]}
     workdir = BUILDER.workdir
     for n, chain in enumerate(CHAINS_USED, 1):
         step = steps[f"step-chain-to-realization-{n}"]
-        assert step["container"]["args"] == [f"{workdir}/.hydrowf/build_realization.py", f"{workdir}/inputs/chain.json",
-                                             f"{workdir}/inputs/catalog.json", f"{workdir}/realization.json"]
+        assert step["container"]["image"] == BUILDER.image
+        assert step["container"]["command"] == ["python3", "/opt/hydrowf/build_realization.py"]
+        assert step["container"]["args"] == [f"{workdir}/inputs/chain.json", f"{workdir}/inputs/catalog.json",
+                                             f"{workdir}/realization.json"]
         given = {a["name"]: json.loads(a["raw"]["data"]) for a in step["inputs"]["artifacts"]
                  if a["name"] in ("chain", "catalog")}
         assert given["catalog"] == CATALOG.value
