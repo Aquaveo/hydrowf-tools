@@ -3,6 +3,7 @@ run's realization from it (hydrowf/ngen-realization 1.0.0 or 2.0.0) and check it
 as before. The realization holds the model setup (global.formulations, and with 2.0.0 catchments' own formulations);
 time, global.forcing, output_root and routing come from the run folder's own realization, which matches its
 forcings."""
+import functools
 import glob
 import json
 import os
@@ -12,6 +13,9 @@ from contextlib import closing
 from pathlib import Path
 
 ID = "{" "{id}" "}"        # ngen's catchment placeholder, kept split so no template engine fills it
+MODELS = Path(__file__).with_name("models.json")     # what this image's models take and give: probe.py, at build
+KEYS = {"SLOTH": "sloth", "NoahOWP": "nom", "CFE": "cfe", "CASAM": "casam", "SNOW17": "snow17",   # model_type_name
+        "bmi_fortran_sac": "sac-sma", "bmi_lstm": "lstm", "bmi_rust": "lstm_rust", "DeltaModelBmi": "dhbv2"}
 
 
 def fail(message):
@@ -48,9 +52,85 @@ def catchments(run_dir):
         fail(f"can't read the catchments from {os.path.basename(gpkg)}: {err}")
 
 
+@functools.cache
+def described():
+    """models.json, or None where there is none (the script run on its own, as the tests do)."""
+    try:
+        return json.loads(MODELS.read_text())
+    except FileNotFoundError:
+        return None
+
+
+def note(text):
+    print(f"ngiab-run: {text}", flush=True)
+
+
+def sloth_outputs(module):
+    """SLoTH outputs the constants its model_params name: "<name>(<size>,<type>,<units>,<location>)"."""
+    return {k.split("(")[0]: k.split("(")[1].split(",")[2] for k in module["params"].get("model_params") or {}}
+
+
+def convertible(given, wanted, groups):
+    """Whether ngen converts `given` units into `wanted`; units UDUNITS can't read (group None), or that the image
+    doesn't describe, aren't judged."""
+    have, want = groups.get(given), groups.get(wanted)
+    return not (have and want and have != want)
+
+
+def connection_problems(formulation, where=""):
+    """Whether each input of each module in `formulation` gets a value ngen can use (design
+    run-time-connection-check.md): ngen reads an input by its variables_names_map name (else its own), from the
+    forcing or another module's output, and runs a misspelt input name as if it weren't there, passes values whose
+    units it can't convert as they are, and takes one of two sources of a name by the name alone."""
+    known = described()
+    if known is None:
+        note(f"{where}the connections aren't checked: there's no {MODELS}")
+        return []
+    modules = formulation["params"].get("modules") or [formulation]
+    models = [KEYS.get(m["params"].get("model_type_name")) for m in modules]
+    names = [m["params"].get("variables_names_map") or {} for m in modules]
+    own = [sloth_outputs(module) if model == "sloth" else known["models"].get(model, {}).get("outputs", {})
+           for module, model in zip(modules, models)]
+    shown = [m["params"].get("model_type_name", m.get("name")) for m in modules]     # as the realization names it
+    offers = {}                                               # a name -> [(module index, module, units)]
+    for n in range(len(modules)):
+        for output, units in own[n].items():
+            offers.setdefault(names[n].get(output, output), []).append((n, shown[n], units))
+    found = []
+    for n, model in enumerate(models):
+        what = shown[n]
+        if model not in known["models"]:
+            if names[n]:
+                note(f"{where}{what}: a model this image doesn't describe, its connections aren't checked")
+            continue
+        inputs, outputs = known["models"][model]["inputs"], known["models"][model]["outputs"]
+        found += [f"{where}{what} has no input {put} (its inputs: {', '.join(inputs)})"
+                  for put in names[n] if put not in inputs and put not in outputs]     # an output's: a rename
+        for put, wanted in inputs.items():
+            source = names[n].get(put, put)
+            given = [o for o in offers.get(source, []) if o[0] != n]
+            if source in known["forcing"]:
+                given.append((None, "the forcing", known["forcing"][source]))
+            if not given:
+                found.append(f"{where}{what}.{put} reads {source}, which no module and no forcing variable gives")
+            elif len(given) > 1:
+                found.append(f"{where}{what}.{put} reads {source}, which {' and '.join(g[1] for g in given)} "
+                             f"all give: ngen would take one of them by the name alone")
+            elif not convertible(given[0][2], wanted, known["units"]):
+                found.append(f'{where}{what}.{put} reads {source} from {given[0][1]} in "{given[0][2]}", which '
+                             f'doesn\'t convert into "{wanted}": ngen would pass the values as they are')
+            elif given[0][0] is not None and given[0][0] > n:
+                note(f"{where}{what}.{put} reads {given[0][1]}'s {source} from the time step before (it runs later)")
+    main = formulation["params"].get("main_output_variable")
+    units = next((own[n][main] for n in reversed(range(len(own))) if main in own[n]), None)   # by its own name;
+    if units and not convertible(units, "m", known["units"]):                                # the last one ngen reads
+        note(f'{where}the main output {main} is in "{units}", not a depth: ngen passes it as it is')
+    return found
+
+
 def formulation_problems(formulations, run_dir, ids, where=""):
     """What would stop `formulations` running; ids() gives the catchments they run in (read only if needed)."""
-    found = []
+    found = [p for formulation in formulations for p in connection_problems(formulation, where)]
     for formulation in modules(formulations):
         params, name = formulation["params"], formulation["name"]
         what = f"{where}{name} {params.get('model_type_name', '')}".strip()

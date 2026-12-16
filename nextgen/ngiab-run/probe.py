@@ -1,10 +1,9 @@
-"""Write the model catalog (schema hydrowf/ngen-model-catalog) of one NGIAB image: each model chain model's BMI inputs
-and outputs with their units, the forcing variables, and which units ngen can convert between (hydrowf-core design
-module-connections.md 3.2), published in the registry as hydrowf/ngiab-models-catalog. This tool's image is that
-ngen image plus this script; a maintainer runs it on a run folder ngiab-models prepared:
+"""Describe the models of this image (/opt/hydrowf/models.json): each model chain model's BMI inputs and outputs
+with their units, the forcing variables, and which units ngen can convert between. ngiab-run's image build runs it
+on probe-run/ (one catchment's config per model, and a forcing file), and ngiab_run.py checks each realization's
+connections against what it wrote (design run-time-connection-check.md):
 
-    docker run --rm --network none -v <run folder>:/src:ro ghcr.io/aquaveo/ngiab-models-catalog:<version> \
-        <the ngen image, as the catalog should name it> > catalog.json
+    python3 probe.py > models.json        (in the run folder)
 
 Each model is initialized on one catchment's config file and asked through its own BMI; C++ models (casam, sloth)
 can't be called from Python, so theirs are written here from their source."""
@@ -154,21 +153,21 @@ def probed(name):
     return {"source": "probed", **json.loads(done.stdout)}
 
 
-def catalog(image):
+def described():
     models = {name: probe() if name in WRITTEN else probed(name) for name, probe in MODELS.items()}
     variables = forcing()
     units = {u for m in models.values() for side in ("inputs", "outputs") for u in m[side].values()}
     units |= set(variables.values())
-    return {"image": image, "forcing": variables, "models": models, "units": unit_groups(units)}
+    return {"forcing": variables, "models": models, "units": unit_groups(units)}
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--model":
+    if sys.argv[1:2] == ["--model"]:
         out = os.dup(1)
         os.dup2(2, 1)                          # the model's own chatter (Fortran writes to fd 1) goes to stderr
         value = MODELS[sys.argv[2]]()
         sys.stdout.flush()
         os.dup2(out, 1)
     else:
-        value = catalog(sys.argv[1])
+        value = described()
     print(json.dumps(value, indent=1))

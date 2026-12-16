@@ -1,4 +1,4 @@
-"""Different models in different catchments (docs/design/per-catchment-chains.md): chain schema 1.2.0's groups, and
+"""Different models in different catchments (docs/design/per-catchment-chains.md): chain schema 1.3.0's groups, and
 the realization builder's script (nextgen/ngen-realization-builder/) run with the step's arguments against a
 stand-in for the preprocessor's data_processing that builds, for each chain, the realization upstream builds for it
 (tests/fixtures/ngen-realizations/chains)."""
@@ -10,7 +10,6 @@ import pytest
 from hydrowf_core.adapters.argo import render
 from hydrowf_core.models.entries import config_problems
 from seed import ROOT, find_pipeline, load_entries
-from test_module_connections import ngen_image
 from test_ngen_realization import FIXTURES, portable
 from test_realization_builder import STUB
 
@@ -21,10 +20,9 @@ def entry(id, version):
     return next(e for e in ENTRIES if e.id == id and e.version == version)
 
 
-BUILDER = entry("hydrowf/ngen-realization-builder", "0.4.0")
+BUILDER = entry("hydrowf/ngen-realization-builder", "0.5.0")
 SCRIPT = ROOT / "nextgen" / "ngen-realization-builder" / "build_realization.py"
-CATALOG = entry("hydrowf/ngiab-models-catalog", "1.0.0").value
-CHAIN = entry("hydrowf/ngen-model-chain", "1.2.0").json_schema
+CHAIN = entry("hydrowf/ngen-model-chain", "1.3.0").json_schema
 REALIZATION = entry("hydrowf/ngen-realization", "2.0.0").json_schema
 PRECIP = "atmosphere_water__liquid_equivalent_precipitation_rate"
 BUILT = {" ".join(models): json.loads((FIXTURES / "chains" / f"{name}.json").read_text()) for models, name in [
@@ -44,9 +42,7 @@ def build(tmp_path, chain):
     for name, text in {**STUB, "create_realization.py": SLOTH + STAND_IN}.items():
         (package / name).write_text(text)
     (tmp_path / "chain.json").write_text(json.dumps(chain))
-    (tmp_path / "catalog.json").write_text(json.dumps(CATALOG))
-    values = {"chain": str(tmp_path / "chain.json"), "catalog": str(tmp_path / "catalog.json"),
-              "workdir": str(tmp_path), "cpu": 1, "run": "r"}
+    values = {"chain": str(tmp_path / "chain.json"), "workdir": str(tmp_path), "cpu": 1, "run": "r"}
     argv = [str(SCRIPT), *BUILDER.argv(values)]
     code = (f"import runpy, sys; sys.path.insert(0, {str(tmp_path / 'lib')!r}); sys.argv = {argv!r}; "
             "runpy.run_path(sys.argv[0], run_name='__main__')")
@@ -108,13 +104,14 @@ def test_every_problem_fails_the_step_listed_with_its_group(tmp_path):
     done, realization = build(tmp_path, {"models": ["nope"], "groups": [
         {"catchments": ["cat-1001", "cat-1002"], "models": ["lstm"]},
         {"catchments": ["cat-1002", "cat-1003"], "models": ["nope"]},
-        {"catchments": ["cat-1004"], "models": ["sloth", "nom", "cfe"], "connections": ["cfe.nothing <- nom.QINSUR"]},
+        {"catchments": ["cat-1004"], "models": ["sloth", "nom", "cfe"], "connections": ["cfe.nothing <- snow17.x"]},
         {"catchments": ["cat-1001"], "models": ["lstm"]},
         {"catchments": ["cat-1009", "cat-1009"], "models": ["nope"]}]})
     assert done.returncode == 1 and realization is None
     assert done.stderr.startswith("ngen-realization-builder: the chain can't be used:\n")
     for problem in ["group 2: Invalid models specified: ['nope']", "group 2: cat-1002 is already in group 1",
-                    'group 3: line 1: cfe has no input "nothing"', "group 4: cat-1001 is already in group 1",
+                    "group 3: line 1: snow17 isn't another model in the chain",
+                    "group 4: cat-1001 is already in group 1",
                     "chain: Invalid models specified: ['nope']", "group 5: Invalid models specified: ['nope']",
                     "group 5: cat-1009 is named twice"]:
         assert problem in done.stderr
@@ -128,23 +125,6 @@ def test_more_catchments_than_a_realization_takes_fail_the_step(tmp_path):
     assert "the groups name 501 catchments; a realization may give at most 500" in done.stderr
 
 
-def test_a_main_output_that_isnt_a_depth_is_logged_and_still_built(tmp_path):
-    done, realization = build(tmp_path, {"models": ["lstm"],
-                                         "groups": [{"catchments": ["cat-1"], "models": ["dhbv2"]}]})
-    assert done.returncode == 0, done.stderr
-    assert ('group 1: the main output dhbv2.land_surface_water__runoff_volume_flux is in "m h-1", not a depth'
-            in done.stdout)
-    assert "chain: the main output" not in done.stdout
-    assert realization["catchments"]["cat-1"] == built(["dhbv2"])["global"]
-
-
-def test_a_chain_alone_whose_main_output_isnt_a_depth_is_logged_too(tmp_path):
-    done, realization = build(tmp_path, {"models": ["dhbv2"]})
-    assert done.returncode == 0, done.stderr
-    assert 'the main output dhbv2.land_surface_water__runoff_volume_flux is in "m h-1"' in done.stdout
-    assert realization == built(["dhbv2"])
-
-
 def test_the_chain_keeps_its_plain_fields_for_the_studios_form():
     for name in ("models", "connections"):
         assert "$ref" not in CHAIN["properties"][name]
@@ -155,28 +135,24 @@ def test_the_chain_keeps_its_plain_fields_for_the_studios_form():
 def test_the_tool_runs_this_script_in_its_own_image_and_takes_every_chain_version():
     assert BUILDER.image.startswith("ghcr.io/aquaveo/ngen-realization-builder@sha256:")
     assert BUILDER.command == ["python3", "/opt/hydrowf/build_realization.py"] and BUILDER.files == {}
-    assert BUILDER.args == entry("hydrowf/ngen-realization-builder", "0.3.0").args
-    [chain] = [p for p in BUILDER.inputs if p.name == "chain"]
-    assert [s.version for s in chain.schemas] == ["1.0.0", "1.1.0", "1.2.0"]
+    [chain] = BUILDER.inputs
+    assert [s.version for s in chain.schemas] == ["1.0.0", "1.3.0"]
 
 
-NEW = [("hydrowf/ngen-build-realization", "0.4.0"), ("hydrowf/ngiab-simulation", "0.17.0"),
-       ("hydrowf/ngiab-simulation-on-basin", "0.6.0")]
+NEW = [("hydrowf/ngen-build-realization", "0.5.0"), ("hydrowf/ngiab-simulation", "0.18.0"),
+       ("hydrowf/ngiab-simulation-on-basin", "0.7.0")]
 
 
 @pytest.mark.parametrize("pipeline", NEW, ids=lambda p: "@".join(p))
 def test_the_pipelines_take_chains_with_groups_and_build_them_with_this_builder(pipeline):
     found = find_pipeline(ENTRIES, *pipeline)
     chains = next(p for p in found.inputs if p.name in ("chain", "chains"))
-    assert [s.version for s in chains.schemas if s.id == "hydrowf/ngen-model-chain"] == ["1.0.0", "1.1.0", "1.2.0"]
+    assert [s.version for s in chains.schemas if s.id == "hydrowf/ngen-model-chain"] == ["1.0.0", "1.3.0"]
     [builder] = [s for s in found.steps if s.tool.id == BUILDER.id]
     assert builder.tool.version == BUILDER.version
-    assert builder.inputs["catalog"].config.key() == ("hydrowf/ngiab-models-catalog", "1.0.0")
-    runs = {entry(s.tool.id, s.tool.version).image for s in found.steps if s.tool.id == "hydrowf/ngiab-run"}
-    assert {ngen_image(image) for image in runs} <= {CATALOG["image"]}
 
 
-EXAMPLE = entry("hydrowf/gage-01031510-mixed-chain", "0.1.0")
+EXAMPLE = entry("hydrowf/gage-01031510-mixed-chain", "0.2.0")
 
 
 def models_of(formulations):
@@ -201,7 +177,7 @@ def test_the_example_builds_its_three_chains_into_its_catchments(tmp_path):
 def test_the_example_reaches_the_builder_step_as_it_is_published():
     values = {"basin": "s3://my-bucket/basin/", "start_date": "2017-10-01", "end_date": "2017-10-08",
               "chains": [f"{EXAMPLE.id}@{EXAMPLE.version}"]}
-    workflow = render(find_pipeline(ENTRIES, "hydrowf/ngiab-simulation-on-basin", "0.6.0"), ENTRIES, values,
+    workflow = render(find_pipeline(ENTRIES, "hydrowf/ngiab-simulation-on-basin", "0.7.0"), ENTRIES, values,
                       lambda image: None, name="job-1")
     step = next(t for t in workflow["spec"]["templates"] if t["name"] == "step-chain-to-realization-1")
     assert step["container"]["image"] == BUILDER.image

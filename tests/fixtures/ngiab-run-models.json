@@ -1,0 +1,243 @@
+{
+ "forcing": {
+  "VGRD_10maboveground": "m s-1",
+  "SPFH_2maboveground": "kg kg-1",
+  "precip_rate": "mm s^-1",
+  "UGRD_10maboveground": "m s-1",
+  "DSWRF_surface": "W m-2",
+  "TMP_2maboveground": "K",
+  "DLWRF_surface": "W m-2",
+  "PRES_surface": "Pa",
+  "APCP_surface": "mm h^-1",
+  "atmosphere_air_water~vapor__relative_saturation": "",
+  "atmosphere_water__liquid_equivalent_precipitation_rate": "",
+  "atmosphere_water__rainfall_volume_flux": "",
+  "land_surface_air__pressure": "",
+  "land_surface_air__temperature": "",
+  "land_surface_radiation~incoming~longwave__energy_flux": "",
+  "land_surface_radiation~incoming~shortwave__energy_flux": "",
+  "land_surface_wind__x_component_of_velocity": "",
+  "land_surface_wind__y_component_of_velocity": ""
+ },
+ "models": {
+  "sloth": {
+   "source": "written",
+   "inputs": {},
+   "outputs": {
+    "sloth_ice_fraction_schaake": "m",
+    "sloth_ice_fraction_xinanjiang": "1",
+    "sloth_soil_moisture_profile": "1",
+    "sloth_soil_temperature_profile": "K",
+    "sloth_soil_storage": "m",
+    "sloth_soil_storage_change": "m",
+    "sloth_num_wetting_fronts": "1",
+    "sloth_soil_moisture_wetting_fronts": "1",
+    "sloth_soil_depth_wetting_fronts": "m",
+    "sloth_Qb_topmodel": "m h^-1",
+    "sloth_Qv_topmodel": "m h^-1",
+    "sloth_global_deficit": "m",
+    "sloth_pet": "m s-1",
+    "sloth_ground_temperature": "K"
+   }
+  },
+  "nom": {
+   "source": "probed",
+   "inputs": {
+    "SFCPRS": "Pa",
+    "SFCTMP": "K",
+    "SOLDN": "W/m2",
+    "LWDN": "W/m2",
+    "UU": "m/s",
+    "VV": "m/s",
+    "Q2": "kg/kg",
+    "PRCPNONC": "mm/s"
+   },
+   "outputs": {
+    "QINSUR": "m/s",
+    "ETRAN": "mm",
+    "QSEVA": "mm/s",
+    "EVAPOTRANS": "m/s",
+    "TG": "K",
+    "SNEQV": "mm",
+    "TGS": "K",
+    "ACSNOM": "mm",
+    "SNOWT_AVG": "K",
+    "ISNOW": "unitless",
+    "QRAIN": "mm/s",
+    "FSNO": "unitless",
+    "SNOWH": "m",
+    "SNLIQ": "mm",
+    "QSNOW": "mm/s",
+    "ECAN": "mm",
+    "GH": "W/m2",
+    "TRAD": "K",
+    "FSA": "W/m2",
+    "CMC": "mm",
+    "LH": "W/m2",
+    "FIRA": "W/m2",
+    "FSH": "W/m2"
+   }
+  },
+  "cfe": {
+   "source": "probed",
+   "inputs": {
+    "atmosphere_water__liquid_equivalent_precipitation_rate": "mm h-1",
+    "water_potential_evaporation_flux": "m s-1",
+    "ice_fraction_schaake": "m",
+    "ice_fraction_xinanjiang": "none",
+    "soil_moisture_profile": "none"
+   },
+   "outputs": {
+    "RAIN_RATE": "m",
+    "GIUH_RUNOFF": "m",
+    "INFILTRATION_EXCESS": "m",
+    "DIRECT_RUNOFF": "m",
+    "NASH_LATERAL_RUNOFF": "m",
+    "DEEP_GW_TO_CHANNEL_FLUX": "m",
+    "SOIL_TO_GW_FLUX": "m",
+    "Q_OUT": "m",
+    "POTENTIAL_ET": "m",
+    "ACTUAL_ET": "m",
+    "GW_STORAGE": "m",
+    "SOIL_STORAGE": "m",
+    "SOIL_STORAGE_CHANGE": "m",
+    "SURF_RUNOFF_SCHEME": "none",
+    "NWM_PONDED_DEPTH": "m"
+   }
+  },
+  "casam": {
+   "source": "written",
+   "inputs": {
+    "precipitation_rate": "mm h^-1",
+    "potential_evapotranspiration_rate": "mm h^-1",
+    "soil_temperature_profile": "K"
+   },
+   "outputs": {
+    "soil_moisture_wetting_fronts": "none",
+    "soil_depth_layers": "m",
+    "soil_depth_wetting_fronts": "m",
+    "soil_num_wetting_fronts": "none",
+    "precipitation": "m",
+    "potential_evapotranspiration": "m",
+    "actual_evapotranspiration": "m",
+    "surface_runoff": "m",
+    "giuh_runoff": "m",
+    "soil_storage": "m",
+    "total_discharge": "m",
+    "infiltration": "m",
+    "percolation": "m",
+    "conceptual_reservoir_to_stream_discharge": "m",
+    "mass_balance": "m"
+   }
+  },
+  "snow17": {
+   "source": "probed",
+   "inputs": {
+    "tair": "degC",
+    "precip": "mm/s"
+   },
+   "outputs": {
+    "precip_scf": "mm/s",
+    "sneqv": "mm",
+    "snowh": "mm",
+    "raim": "mm/s"
+   }
+  },
+  "sac-sma": {
+   "source": "probed",
+   "inputs": {
+    "tair": "degC",
+    "precip": "mm/s",
+    "pet": "mm/s"
+   },
+   "outputs": {
+    "qs": "mm",
+    "qg": "mm",
+    "tci": "m",
+    "eta": "mm",
+    "roimp": "mm",
+    "sdro": "mm",
+    "ssur": "mm",
+    "sif": "mm",
+    "bfs": "mm",
+    "bfp": "mm",
+    "bfncc": "mm"
+   }
+  },
+  "lstm": {
+   "source": "probed",
+   "inputs": {
+    "land_surface_radiation~incoming~longwave__energy_flux": "W m-2",
+    "land_surface_air__pressure": "Pa",
+    "atmosphere_air_water~vapor__relative_saturation": "kg kg-1",
+    "atmosphere_water__liquid_equivalent_precipitation_rate": "mm h-1",
+    "land_surface_radiation~incoming~shortwave__energy_flux": "W m-2",
+    "land_surface_air__temperature": "degK",
+    "land_surface_wind__x_component_of_velocity": "m s-1",
+    "land_surface_wind__y_component_of_velocity": "m s-1"
+   },
+   "outputs": {
+    "land_surface_water__runoff_volume_flux": "m3 s-1",
+    "land_surface_water__runoff_depth": "m"
+   }
+  },
+  "lstm_rust": {
+   "source": "probed",
+   "inputs": {
+    "atmosphere_water__liquid_equivalent_precipitation_rate": "mm h-1",
+    "land_surface_air__temperature": "degK",
+    "land_surface_radiation~incoming~longwave__energy_flux": "W m-2",
+    "land_surface_air__pressure": "Pa",
+    "atmosphere_air_water~vapor__relative_saturation": "kg kg-1",
+    "land_surface_radiation~incoming~shortwave__energy_flux": "W m-2",
+    "land_surface_wind__x_component_of_velocity": "m s-1",
+    "land_surface_wind__y_component_of_velocity": "m s-1"
+   },
+   "outputs": {
+    "land_surface_water__runoff_volume_flux": "m3 s-1",
+    "land_surface_water__runoff_depth": "m"
+   }
+  },
+  "dhbv2": {
+   "source": "probed",
+   "inputs": {
+    "atmosphere_water__liquid_equivalent_precipitation_rate": "mm h-1",
+    "land_surface_air__temperature": "degC",
+    "atmosphere_air_water~vapor__relative_saturation": "g g-1",
+    "land_surface_radiation~incoming~longwave__energy_flux": "W m-2",
+    "land_surface_radiation~incoming~shortwave__energy_flux": "W m-2",
+    "land_surface_air__pressure": "Pa",
+    "land_surface_wind__x_component_of_velocity": "m s-1",
+    "land_surface_wind__y_component_of_velocity": "m s-1"
+   },
+   "outputs": {
+    "land_surface_water__runoff_volume_flux": "m h-1"
+   }
+  }
+ },
+ "units": {
+  "1": "1",
+  "K": "K",
+  "Pa": "Pa",
+  "W m-2": "W m-2",
+  "W/m2": "W m-2",
+  "degC": "K",
+  "degK": "K",
+  "g g-1": "1",
+  "kg kg-1": "1",
+  "kg/kg": "1",
+  "m": "m",
+  "m h-1": "m h-1",
+  "m h^-1": "m h-1",
+  "m s-1": "m h-1",
+  "m/s": "m h-1",
+  "m3 s-1": "m3 s-1",
+  "mm": "m",
+  "mm h-1": "m h-1",
+  "mm h^-1": "m h-1",
+  "mm s^-1": "m h-1",
+  "mm/s": "m h-1",
+  "none": null,
+  "unitless": null
+ }
+}
