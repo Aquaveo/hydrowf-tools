@@ -1,7 +1,7 @@
-"""A model chain's connections (hydrowf-core design module-connections.md): the model catalog, chain schema 1.1.0,
-and the realization builder 0.3.0, its image's script (nextgen/ngen-realization-builder/) run with the step's
-arguments against a stand-in for the preprocessor's data_processing that builds upstream's own sloth -> nom -> cfe
-realization."""
+"""A model chain's connections (docs/design/module-connections.md): the model catalog, chain schema 1.1.0, and the
+realization builder's script (nextgen/ngen-realization-builder/: the newest, which builds a chain without groups as
+0.3.0's image does) run with the step's arguments against a stand-in for the preprocessor's data_processing that
+builds upstream's own sloth -> nom -> cfe realization."""
 import json
 import re
 import subprocess
@@ -23,7 +23,7 @@ def entry(id, version):
 
 
 BUILDER = entry("hydrowf/ngen-realization-builder", "0.3.0")
-SCRIPT = ROOT / "nextgen" / "ngen-realization-builder" / "build_realization.py"     # what its image runs
+SCRIPT = ROOT / "nextgen" / "ngen-realization-builder" / "build_realization.py"     # what the newest image runs
 CATALOG = entry("hydrowf/ngiab-models-catalog", "1.0.0")
 CHAIN_10 = entry("hydrowf/ngen-model-chain", "1.0.0").json_schema
 CHAIN_11 = entry("hydrowf/ngen-model-chain", "1.1.0").json_schema
