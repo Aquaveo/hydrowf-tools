@@ -4590,3 +4590,66 @@
     run: {step: run, output: ngen_run}
     cng: {step: convert, output: cng}
     realization: {step: chain-to-realization, output: realization}
+
+# ---- Different models in different catchments (docs/design/per-catchment-chains.md)
+
+- kind: schema
+  id: hydrowf/ngen-model-chain
+  version: 1.2.0
+  title: NextGen model chain, with catchments that run their own
+  json_schema:
+    $schema: https://json-schema.org/draft/2020-12/schema
+    title: NextGen model chain, with catchments that run their own
+    description: the models a realization runs, in order, and how their inputs connect; groups of catchments may run
+      their own chain, and the top-level one runs everywhere else. ngen-build-realization wires each as ngiab-models
+      does, then applies its connections. A chain with groups is tied to the basin its catchments are in.
+    type: object
+    required: [models]
+    additionalProperties: false
+    properties:                 # models and connections spelt out, not $ref: the studio's form shows only plain fields
+      models:
+        type: array
+        description: the models, in the order they run; the last one's output is routed
+        minItems: 1
+        maxItems: 9
+        items: {enum: [sloth, nom, cfe, casam, snow17, sac-sma, lstm, lstm_rust, dhbv2]}
+      connections:
+        type: array
+        description: 'what feeds an input instead of the default, one per line: "<model>.<input> <- <model>.<output>"
+          or "<model>.<input> <- forcing.<variable>"; the names are in the model catalog (hydrowf/ngiab-models-catalog)'
+        maxItems: 64
+        items:
+          type: string
+          pattern: '^[a-z0-9_-]+\.[A-Za-z0-9_~]+ <- [a-z0-9_-]+\.[A-Za-z0-9_~]+$'
+      groups:
+        type: array
+        description: catchments that run their own chain instead of the top-level one; a catchment may be in one group
+        maxItems: 20
+        items:
+          type: object
+          required: [catchments, models]
+          additionalProperties: false
+          properties:
+            catchments:
+              type: array
+              description: the catchments' ids, as in the basin's hydrofabric (divides.divide_id)
+              minItems: 1
+              maxItems: 500
+              items: {type: string, pattern: '^cat-[0-9]{1,10}$'}
+            models: {$ref: '#/$defs/models'}
+            connections: {$ref: '#/$defs/connections'}
+    $defs:
+      models:
+        type: array
+        description: the models, in the order they run; the last one's output is routed
+        minItems: 1
+        maxItems: 9
+        items: {enum: [sloth, nom, cfe, casam, snow17, sac-sma, lstm, lstm_rust, dhbv2]}
+      connections:
+        type: array
+        description: 'what feeds an input instead of the default, one per line: "<model>.<input> <- <model>.<output>"
+          or "<model>.<input> <- forcing.<variable>"; the names are in the model catalog (hydrowf/ngiab-models-catalog)'
+        maxItems: 64
+        items:
+          type: string
+          pattern: '^[a-z0-9_-]+\.[A-Za-z0-9_~]+ <- [a-z0-9_-]+\.[A-Za-z0-9_~]+$'
