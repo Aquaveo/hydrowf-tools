@@ -6,8 +6,11 @@ import json
 import subprocess
 import sys
 
+import pytest
+from hydrowf_core.adapters.argo import render
 from hydrowf_core.models.entries import config_problems
-from seed import ROOT, load_entries
+from seed import ROOT, find_pipeline, load_entries
+from test_module_connections import ngen_image
 from test_ngen_realization import FIXTURES, portable
 from test_realization_builder import STUB
 
@@ -18,7 +21,7 @@ def entry(id, version):
     return next(e for e in ENTRIES if e.id == id and e.version == version)
 
 
-BUILDER = entry("hydrowf/ngen-realization-builder", "0.3.0")     # the arguments 0.4.0 keeps
+BUILDER = entry("hydrowf/ngen-realization-builder", "0.4.0")
 SCRIPT = ROOT / "nextgen" / "ngen-realization-builder" / "build_realization.py"
 CATALOG = entry("hydrowf/ngiab-models-catalog", "1.0.0").value
 CHAIN = entry("hydrowf/ngen-model-chain", "1.2.0").json_schema
@@ -145,3 +148,62 @@ def test_a_chain_alone_whose_main_output_isnt_a_depth_is_logged_too(tmp_path):
 def test_the_chain_keeps_its_plain_fields_for_the_studios_form():
     for name in ("models", "connections"):
         assert "$ref" not in CHAIN["properties"][name]
+
+
+# ---- the tool, the pipelines and the example
+
+def test_the_tool_runs_this_script_in_its_own_image_and_takes_every_chain_version():
+    assert BUILDER.image.startswith("ghcr.io/aquaveo/ngen-realization-builder@sha256:")
+    assert BUILDER.command == ["python3", "/opt/hydrowf/build_realization.py"] and BUILDER.files == {}
+    assert BUILDER.args == entry("hydrowf/ngen-realization-builder", "0.3.0").args
+    [chain] = [p for p in BUILDER.inputs if p.name == "chain"]
+    assert [s.version for s in chain.schemas] == ["1.0.0", "1.1.0", "1.2.0"]
+
+
+NEW = [("hydrowf/ngen-build-realization", "0.4.0"), ("hydrowf/ngiab-simulation", "0.17.0"),
+       ("hydrowf/ngiab-simulation-on-basin", "0.6.0")]
+
+
+@pytest.mark.parametrize("pipeline", NEW, ids=lambda p: "@".join(p))
+def test_the_pipelines_take_chains_with_groups_and_build_them_with_this_builder(pipeline):
+    found = find_pipeline(ENTRIES, *pipeline)
+    chains = next(p for p in found.inputs if p.name in ("chain", "chains"))
+    assert [s.version for s in chains.schemas if s.id == "hydrowf/ngen-model-chain"] == ["1.0.0", "1.1.0", "1.2.0"]
+    [builder] = [s for s in found.steps if s.tool.id == BUILDER.id]
+    assert builder.tool.version == BUILDER.version
+    assert builder.inputs["catalog"].config.key() == ("hydrowf/ngiab-models-catalog", "1.0.0")
+    runs = {entry(s.tool.id, s.tool.version).image for s in found.steps if s.tool.id == "hydrowf/ngiab-run"}
+    assert {ngen_image(image) for image in runs} <= {CATALOG["image"]}
+
+
+EXAMPLE = entry("hydrowf/gage-01031510-mixed-chain", "0.1.0")
+
+
+def models_of(formulations):
+    """The model_type_names a formulation runs: a bmi_multi's modules, or the one model."""
+    params = formulations[0]["params"]
+    return [m["params"]["model_type_name"] for m in params["modules"]] if "modules" in params \
+        else [params["model_type_name"]]
+
+
+def test_the_example_builds_its_three_chains_into_its_catchments(tmp_path):
+    assert config_problems(EXAMPLE.value, CHAIN) == []
+    done, realization = build(tmp_path, EXAMPLE.value)
+    assert done.returncode == 0, done.stderr
+    sac = models_of(built(["snow17", "nom", "sac-sma"])["global"]["formulations"])
+    lstm = models_of(built(["lstm"])["global"]["formulations"])
+    assert {cat: models_of(o["formulations"]) for cat, o in realization["catchments"].items()} == {
+        "cat-2664": sac, "cat-2665": sac, "cat-2657": lstm}
+    assert models_of(realization["global"]["formulations"]) == models_of(
+        built(["sloth", "nom", "cfe"])["global"]["formulations"])
+
+
+def test_the_example_reaches_the_builder_step_as_it_is_published():
+    values = {"basin": "s3://my-bucket/basin/", "start_date": "2017-10-01", "end_date": "2017-10-08",
+              "chains": [f"{EXAMPLE.id}@{EXAMPLE.version}"]}
+    workflow = render(find_pipeline(ENTRIES, "hydrowf/ngiab-simulation-on-basin", "0.6.0"), ENTRIES, values,
+                      lambda image: None, name="job-1")
+    step = next(t for t in workflow["spec"]["templates"] if t["name"] == "step-chain-to-realization-1")
+    assert step["container"]["image"] == BUILDER.image
+    chain = next(a for a in step["inputs"]["artifacts"] if a["name"] == "chain")
+    assert json.loads(chain["raw"]["data"]) == EXAMPLE.value
