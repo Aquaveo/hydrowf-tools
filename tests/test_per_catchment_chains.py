@@ -27,12 +27,13 @@ REALIZATION = entry("hydrowf/ngen-realization", "2.0.0").json_schema
 PRECIP = "atmosphere_water__liquid_equivalent_precipitation_rate"
 BUILT = {" ".join(models): json.loads((FIXTURES / "chains" / f"{name}.json").read_text()) for models, name in [
     (["sloth", "nom", "cfe"], "sloth-nom-cfe"), (["snow17", "nom", "sac-sma"], "snow17-nom-sac-sma"),
-    (["lstm"], "lstm"), (["dhbv2"], "dhbv2")]}
+    (["lstm"], "lstm"), (["dhbv2"], "dhbv2"), (["snow17", "sac-sma"], "snow17-sac-sma")]}
 # upstream's: the SLoTH constants it may hand out; and a create_modular_realization that writes the chain's own
 STAND_IN = STUB["create_realization.py"].replace(
     "write_text(os.environ['BUILT'])", "write_text(json.dumps(json.loads(os.environ['BUILT'])[' '.join(models)]))")
 SLOTH = ("ALL_SLOTH_MODEL_PARAMS = {'sloth_ice_fraction_schaake': '(1,double,m,node)', "
-         "'sloth_ice_fraction_xinanjiang': '(1,double,1,node)', 'sloth_soil_moisture_profile': '(1,double,1,node)'}\n")
+         "'sloth_ice_fraction_xinanjiang': '(1,double,1,node)', 'sloth_soil_moisture_profile': '(1,double,1,node)', "
+         "'sloth_pet': '(1,double,m s-1,node)'}\n")
 
 
 def build(tmp_path, chain):
@@ -115,6 +116,13 @@ def test_every_problem_fails_the_step_listed_with_its_group(tmp_path):
                     "chain: Invalid models specified: ['nope']", "group 5: Invalid models specified: ['nope']",
                     "group 5: cat-1009 is named twice"]:
         assert problem in done.stderr
+
+
+def test_a_group_that_reads_sloths_constants_without_sloth_fails_the_step(tmp_path):
+    done, realization = build(tmp_path, {"models": ["lstm"], "groups": [
+        {"catchments": ["cat-1001"], "models": ["snow17", "sac-sma"]}]})
+    assert done.returncode == 1 and realization is None
+    assert "group 1: its models read sloth_pet from SLoTH: add sloth to the chain" in done.stderr
 
 
 def test_more_catchments_than_a_realization_takes_fail_the_step(tmp_path):

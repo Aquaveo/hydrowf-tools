@@ -190,7 +190,8 @@ def test_the_pipelines_build_with_0_5_0_and_run_on_2_8_0(pipeline):
         "hydrowf/ngen-model-chain@1.0.0", "hydrowf/ngen-model-chain@1.3.0"]
     [builder] = [s for s in found.steps if s.tool.id == BUILDER.id]
     assert builder.tool.version == "0.5.0" and list(builder.inputs) == ["chain"]
-    assert {s.tool.version for s in found.steps if s.tool.id == "hydrowf/ngiab-run"} <= {"2.8.0"}
+    runs = {s.tool.version for s in found.steps if s.tool.id == "hydrowf/ngiab-run"}
+    assert runs == (set() if pipeline[0] == "hydrowf/ngen-build-realization" else {"2.8.0"})
 
 
 def test_each_branch_builds_its_chain_alone():

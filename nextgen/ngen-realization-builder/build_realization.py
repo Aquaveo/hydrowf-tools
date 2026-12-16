@@ -74,6 +74,8 @@ def connect(realization, models, connections):
             done[model, put] = n
             renamed = {} if source == "forcing" else \
                 modules[models.index(source)]["params"].get("variables_names_map") or {}
+            # shortcut: follows any variables_names_map entry, so naming one of the source's inputs reads what that
+            # input reads; telling inputs from outputs needs the models' description, which only ngiab-run has
             names.setdefault(model, {})[put] = renamed.get(name, name)      # the name its module offers it under
     if problems:
         return problems

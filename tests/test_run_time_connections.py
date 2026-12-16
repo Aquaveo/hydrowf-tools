@@ -40,12 +40,14 @@ def test_the_models_json_the_tests_use_is_the_one_the_image_builds():
     lines = (RUN / "Dockerfile").read_text().splitlines()
     assert [line.split()[1] for line in lines if line.startswith("FROM ")] == [NGEN_IMAGE, NGEN_IMAGE]
     assert "RUN python3 /opt/hydrowf/probe.py > /opt/hydrowf/models.json" in lines
+    assert "COPY --from=probe /opt/hydrowf/models.json /opt/hydrowf/" in lines     # next to ngiab_run.py: checked
     assert sorted(json.loads(MODELS.read_text())) == ["forcing", "models", "units"]
 
 
 @pytest.mark.parametrize("name", RUNS)
-def test_upstreams_chains_that_ngen_runs_pass(script, name):
+def test_upstreams_chains_that_ngen_runs_pass(script, name, capsys):
     assert script["connection_problems"](chain(name)) == []
+    assert "doesn't describe" not in capsys.readouterr().out          # each module was checked
 
 
 @pytest.mark.parametrize("name, problems", [
@@ -121,3 +123,31 @@ def test_an_overrides_connection_problem_stops_the_step_naming_its_catchment(run
     assert "cat-2: CFE.ice_fraction_schaake reads sloth_ice_fraction_schaake, which no module" in done.stderr
     assert "\n  CFE.ice_fraction_schaake" not in done.stderr               # the global chain has SLoTH
     assert (run_folder / "config" / "realization.json").read_text() == before
+
+
+def test_a_module_the_image_doesnt_describe_may_feed_one_it_does(script, capsys):
+    """ngen would run PET, TopModel, or a module of one's own, feeding CFE: what such a module gives isn't known."""
+    mine = broken(lambda f: params(f, "NoahOWP").update(model_type_name="mine"))
+    assert script["connection_problems"](mine) == []
+    assert f"CFE.{PRECIP} reads QINSUR: not checked, mine may give it" in capsys.readouterr().out
+
+
+def test_a_renamed_output_is_read_by_its_new_name_only(script):
+    def renaming(reads):
+        def change(f):
+            params(f, "NoahOWP")["variables_names_map"]["QINSUR"] = "nom_qinsur"
+            params(f, "CFE")["variables_names_map"][PRECIP] = reads
+        return broken(change)
+    assert script["connection_problems"](renaming("nom_qinsur")) == []
+    assert script["connection_problems"](renaming("QINSUR")) == [
+        f"CFE.{PRECIP} reads QINSUR, which no module and no forcing variable gives"]
+
+
+def test_a_formulation_of_one_known_model_reads_only_the_forcing(script):
+    module = next(m for m in chain("lstm")["params"]["modules"])
+    alone = copy.deepcopy(module)
+    put = next(iter(json.loads(MODELS.read_text())["models"]["lstm"]["inputs"]))
+    alone["params"]["variables_names_map"] = {put: "QINSUR"}
+    assert script["connection_problems"](copy.deepcopy(module)) == []
+    assert script["connection_problems"](alone) == [
+        f"bmi_lstm.{put} reads QINSUR, which no module and no forcing variable gives"]

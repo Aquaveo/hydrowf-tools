@@ -86,14 +86,15 @@ def connection_problems(formulation, where=""):
     if known is None:
         note(f"{where}the connections aren't checked: there's no {MODELS}")
         return []
-    modules = formulation["params"].get("modules") or [formulation]
-    models = [KEYS.get(m["params"].get("model_type_name")) for m in modules]
-    names = [m["params"].get("variables_names_map") or {} for m in modules]
-    own = [sloth_outputs(module) if model == "sloth" else known["models"].get(model, {}).get("outputs", {})
-           for module, model in zip(modules, models)]
-    shown = [m["params"].get("model_type_name", m.get("name")) for m in modules]     # as the realization names it
+    parts = formulation["params"].get("modules") or [formulation]
+    models = [KEYS.get(m["params"].get("model_type_name")) for m in parts]
+    names = [m["params"].get("variables_names_map") or {} for m in parts]
+    own = [sloth_outputs(part) if model == "sloth" else known["models"].get(model, {}).get("outputs", {})
+           for part, model in zip(parts, models)]
+    shown = [m["params"].get("model_type_name", m.get("name")) for m in parts]     # as the realization names it
+    unknown = [shown[n] for n, model in enumerate(models) if model not in known["models"]]   # their outputs aren't known
     offers = {}                                               # a name -> [(module index, module, units)]
-    for n in range(len(modules)):
+    for n in range(len(parts)):
         for output, units in own[n].items():
             offers.setdefault(names[n].get(output, output), []).append((n, shown[n], units))
     found = []
@@ -103,7 +104,7 @@ def connection_problems(formulation, where=""):
             if names[n]:
                 note(f"{where}{what}: a model this image doesn't describe, its connections aren't checked")
             continue
-        inputs, outputs = known["models"][model]["inputs"], known["models"][model]["outputs"]
+        inputs, outputs = known["models"][model]["inputs"], own[n]
         found += [f"{where}{what} has no input {put} (its inputs: {', '.join(inputs)})"
                   for put in names[n] if put not in inputs and put not in outputs]     # an output's: a rename
         for put, wanted in inputs.items():
@@ -111,7 +112,9 @@ def connection_problems(formulation, where=""):
             given = [o for o in offers.get(source, []) if o[0] != n]
             if source in known["forcing"]:
                 given.append((None, "the forcing", known["forcing"][source]))
-            if not given:
+            if not given and unknown:
+                note(f"{where}{what}.{put} reads {source}: not checked, {', '.join(unknown)} may give it")
+            elif not given:
                 found.append(f"{where}{what}.{put} reads {source}, which no module and no forcing variable gives")
             elif len(given) > 1:
                 found.append(f"{where}{what}.{put} reads {source}, which {' and '.join(g[1] for g in given)} "
@@ -209,7 +212,7 @@ def write_realization(run_dir, config_path):
                        **({"catchments": {c: {**o, "forcing": folder["global"]["forcing"]}     # ngen wants one each
                                           for c, o in config["catchments"].items()}} if config.get("catchments") else {})}
         found = problems(realization, run_dir)
-    except (KeyError, TypeError, AttributeError) as err:
+    except (KeyError, TypeError, AttributeError, IndexError) as err:
         fail(f"the realization isn't one ngen can read: {type(err).__name__} {err}")
     if found:
         fail("the realization can't run here:\n  " + "\n  ".join(found))
