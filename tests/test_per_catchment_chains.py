@@ -1,4 +1,4 @@
-"""Different models in different catchments (docs/design/per-catchment-chains.md): chain schema 1.3.0's groups, and
+"""Different models in different catchments (docs/design/per-catchment-chains.md): chain schema 1.4.0's groups, and
 the realization builder's script (nextgen/ngen-realization-builder/) run with the step's arguments against a
 stand-in for the preprocessor's data_processing that builds, for each chain, the realization upstream builds for it
 (tests/fixtures/ngen-realizations/chains)."""
@@ -20,9 +20,9 @@ def entry(id, version):
     return next(e for e in ENTRIES if e.id == id and e.version == version)
 
 
-BUILDER = entry("hydrowf/ngen-realization-builder", "0.5.0")
+BUILDER = entry("hydrowf/ngen-realization-builder", "0.6.0")
 SCRIPT = ROOT / "nextgen" / "ngen-realization-builder" / "build_realization.py"
-CHAIN = entry("hydrowf/ngen-model-chain", "1.3.0").json_schema
+CHAIN = entry("hydrowf/ngen-model-chain", "1.4.0").json_schema
 REALIZATION = entry("hydrowf/ngen-realization", "2.0.0").json_schema
 PRECIP = "atmosphere_water__liquid_equivalent_precipitation_rate"
 BUILT = {" ".join(models): json.loads((FIXTURES / "chains" / f"{name}.json").read_text()) for models, name in [
@@ -69,7 +69,8 @@ MIXED = {"models": ["sloth", "nom", "cfe"],
 
 def test_the_schema_takes_groups_and_older_chains():
     assert config_problems(MIXED, CHAIN) == []
-    assert config_problems({"models": ["lstm"], "connections": [f"cfe.{PRECIP} <- forcing.APCP_surface"]}, CHAIN) == []
+    connection = {"model": "cfe", "input": PRECIP, "from": "forcing", "output": "APCP_surface"}
+    assert config_problems({"models": ["lstm"], "connections": [connection]}, CHAIN) == []
     assert config_problems({"models": ["lstm"], "groups": [{"catchments": ["1001"], "models": ["lstm"]}]}, CHAIN)
     assert config_problems({"models": ["lstm"], "groups": [{"catchments": [], "models": ["lstm"]}]}, CHAIN)
 
@@ -93,7 +94,7 @@ def test_each_group_runs_its_own_chain_in_its_catchments_and_the_chain_runs_ever
 
 
 def test_a_groups_connections_change_only_that_groups_modules(tmp_path):
-    connection = f"cfe.{PRECIP} <- forcing.APCP_surface"
+    connection = {"model": "cfe", "input": PRECIP, "from": "forcing", "output": "APCP_surface"}
     done, realization = build(tmp_path, {"models": ["sloth", "nom", "cfe"], "groups": [
         {"catchments": ["cat-1001"], "models": ["sloth", "nom", "cfe"], "connections": [connection]}]})
     assert done.returncode == 0, done.stderr
@@ -105,13 +106,14 @@ def test_every_problem_fails_the_step_listed_with_its_group(tmp_path):
     done, realization = build(tmp_path, {"models": ["nope"], "groups": [
         {"catchments": ["cat-1001", "cat-1002"], "models": ["lstm"]},
         {"catchments": ["cat-1002", "cat-1003"], "models": ["nope"]},
-        {"catchments": ["cat-1004"], "models": ["sloth", "nom", "cfe"], "connections": ["cfe.nothing <- snow17.x"]},
+        {"catchments": ["cat-1004"], "models": ["sloth", "nom", "cfe"], "connections": [
+            {"model": "cfe", "input": "nothing", "from": "snow17", "output": "x"}]},
         {"catchments": ["cat-1001"], "models": ["lstm"]},
         {"catchments": ["cat-1009", "cat-1009"], "models": ["nope"]}]})
     assert done.returncode == 1 and realization is None
     assert done.stderr.startswith("ngen-realization-builder: the chain can't be used:\n")
     for problem in ["group 2: Invalid models specified: ['nope']", "group 2: cat-1002 is already in group 1",
-                    "group 3: line 1: snow17 isn't another model in the chain",
+                    "group 3: connection 1: snow17 isn't another model in the chain",
                     "group 4: cat-1001 is already in group 1",
                     "chain: Invalid models specified: ['nope']", "group 5: Invalid models specified: ['nope']",
                     "group 5: cat-1009 is named twice"]:
@@ -144,23 +146,23 @@ def test_the_tool_runs_this_script_in_its_own_image_and_takes_every_chain_versio
     assert BUILDER.image.startswith("ghcr.io/aquaveo/ngen-realization-builder@sha256:")
     assert BUILDER.command == ["python3", "/opt/hydrowf/build_realization.py"] and BUILDER.files == {}
     [chain] = BUILDER.inputs
-    assert [s.version for s in chain.schemas] == ["1.0.0", "1.3.0"]
+    assert [s.version for s in chain.schemas] == ["1.0.0", "1.4.0"]
 
 
-NEW = [("hydrowf/ngen-build-realization", "0.5.0"), ("hydrowf/ngiab-simulation", "0.18.0"),
-       ("hydrowf/ngiab-simulation-on-basin", "0.7.0")]
+NEW = [("hydrowf/ngen-build-realization", "0.6.0"), ("hydrowf/ngiab-simulation", "0.19.0"),
+       ("hydrowf/ngiab-simulation-on-basin", "0.8.0")]
 
 
 @pytest.mark.parametrize("pipeline", NEW, ids=lambda p: "@".join(p))
 def test_the_pipelines_take_chains_with_groups_and_build_them_with_this_builder(pipeline):
     found = find_pipeline(ENTRIES, *pipeline)
     chains = next(p for p in found.inputs if p.name in ("chain", "chains"))
-    assert [s.version for s in chains.schemas if s.id == "hydrowf/ngen-model-chain"] == ["1.0.0", "1.3.0"]
+    assert [s.version for s in chains.schemas if s.id == "hydrowf/ngen-model-chain"] == ["1.0.0", "1.4.0"]
     [builder] = [s for s in found.steps if s.tool.id == BUILDER.id]
     assert builder.tool.version == BUILDER.version
 
 
-EXAMPLE = entry("hydrowf/gage-01031510-mixed-chain", "0.2.0")
+EXAMPLE = entry("hydrowf/gage-01031510-mixed-chain", "0.3.0")
 
 
 def models_of(formulations):
@@ -185,7 +187,7 @@ def test_the_example_builds_its_three_chains_into_its_catchments(tmp_path):
 def test_the_example_reaches_the_builder_step_as_it_is_published():
     values = {"basin": "s3://my-bucket/basin/", "start_date": "2017-10-01", "end_date": "2017-10-08",
               "chains": [f"{EXAMPLE.id}@{EXAMPLE.version}"]}
-    workflow = render(find_pipeline(ENTRIES, "hydrowf/ngiab-simulation-on-basin", "0.7.0"), ENTRIES, values,
+    workflow = render(find_pipeline(ENTRIES, "hydrowf/ngiab-simulation-on-basin", "0.8.0"), ENTRIES, values,
                       lambda image: None, name="job-1")
     step = next(t for t in workflow["spec"]["templates"] if t["name"] == "step-chain-to-realization-1")
     assert step["container"]["image"] == BUILDER.image
