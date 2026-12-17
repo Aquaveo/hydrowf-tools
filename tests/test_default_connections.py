@@ -6,6 +6,7 @@ import json
 import re
 
 import pytest
+from hydrowf_core.models.entries import graph_problem
 from test_ngen_realization import FIXTURES
 from test_realization_builder import SLOTH_NOM_CFE
 from test_module_connections import build
@@ -57,3 +58,18 @@ def test_sloth_after_a_model_that_reads_it_fails_the_step(tmp_path):
     done, built = build(tmp_path, {"models": ["nom", "cfe", "sloth"]}, upstream)
     assert done.returncode == 1 and built is None
     assert "ngen-realization-builder: sloth comes after cfe, which reads its constants: put sloth first" in done.stderr
+
+
+def test_the_published_defaults_are_the_export():
+    """What the graph draws as defaults is what the builder's preprocessor wires."""
+    config = next(e for e in load_entries() if e.id == "hydrowf/ngen-default-connections" and e.version == "0.7.0")
+    assert config.value["connections"] == EXPORT["connections"]
+
+
+def test_chain_1_5_0_carries_a_graph_the_registry_accepts():
+    chain = next(e for e in load_entries() if e.id == "hydrowf/ngen-model-chain" and e.version == "1.5.0")
+    hint = chain.json_schema["x-hydrowf-graph"]
+    assert graph_problem(chain.json_schema) is None
+    assert (hint["nodes"], hint["edges"], hint["defaults"]) == ("/models", "/connections",
+                                                                "hydrowf/ngen-default-connections")
+    assert chain.json_schema["properties"]["connections"]["title"] == "Connections"     # the tab's name
