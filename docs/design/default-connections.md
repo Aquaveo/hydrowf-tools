@@ -54,8 +54,8 @@ is the hint's rule (graph-hint.md §3) with `ordered: true` and `sources: [forci
     group_label: catchments
     defaults: hydrowf/ngen-default-connections
   ```
-- **Schema** `hydrowf/ngen-default-connections` 1.0.0: `{connections: [...]}`, rows as in the chain's
-  `$defs/connections` with `from` any model or `forcing`.
+- **Schema** `hydrowf/ngen-connections` 1.0.0: `{connections: [...]}`, rows as in the chain's
+  `$defs/connections` with `from` any model or `forcing` (a config can't share its schema's id).
 - **Config** `hydrowf/ngen-default-connections`, its version the builder tool's (0.6.0 to start): the export's
   output. A new builder image means a new version.
 - **Re-pinned on dev:** the builder tool and every pipeline whose chain input lists 1.4.0 get a version that also
