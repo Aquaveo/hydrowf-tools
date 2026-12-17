@@ -19,6 +19,31 @@
   "land_surface_wind__x_component_of_velocity": "",
   "land_surface_wind__y_component_of_velocity": ""
  },
+ "libraries": [
+  "/dmod/shared_libs/libcfebmi.so",
+  "/dmod/shared_libs/libcfebmi.so.1.0.0",
+  "/dmod/shared_libs/libiso_c_bmi.so",
+  "/dmod/shared_libs/liblasambmi.so",
+  "/dmod/shared_libs/liblasambmi.so.1.0.0",
+  "/dmod/shared_libs/libpetbmi.so",
+  "/dmod/shared_libs/libpetbmi.so.1.0.0",
+  "/dmod/shared_libs/librust_lstm_1025.so",
+  "/dmod/shared_libs/libsacbmi.so",
+  "/dmod/shared_libs/libsacbmi.so.1.0.1",
+  "/dmod/shared_libs/libsftbmi.so",
+  "/dmod/shared_libs/libsftbmi.so.1.0.0",
+  "/dmod/shared_libs/libslothmodel.so",
+  "/dmod/shared_libs/libslothmodel.so.1.0.0",
+  "/dmod/shared_libs/libsmpbmi.so",
+  "/dmod/shared_libs/libsmpbmi.so.1.0.0",
+  "/dmod/shared_libs/libsnow17bmi.so",
+  "/dmod/shared_libs/libsnow17bmi.so.1.0.0",
+  "/dmod/shared_libs/libsummabmi.so",
+  "/dmod/shared_libs/libsummabmi.so.4.0.0",
+  "/dmod/shared_libs/libsurfacebmi.so",
+  "/dmod/shared_libs/libtopmodelbmi.so",
+  "/dmod/shared_libs/libtopmodelbmi.so.1.0.0"
+ ],
  "models": {
   "sloth": {
    "source": "written",

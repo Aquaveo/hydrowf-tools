@@ -1,8 +1,13 @@
-"""ngiab-run: with --realization (a file: a config written as one, or what an earlier step wrote), write the
-run's realization from it (hydrowf/ngen-realization 1.0.0 or 2.0.0) and check it; then run NGIAB's HelloNGEN.sh
-as before. The realization holds the model setup (global.formulations, and with 2.0.0 catchments' own formulations);
-time, global.forcing, output_root and routing come from the run folder's own realization, which matches its
-forcings."""
+"""ngen-realization-prepare: a model setup (hydrowf/ngen-realization 2.0.0: a saved config, or the builder's file)
+and a run folder in, the realization ngen runs on that folder out (design plain-ngen-run.md):
+
+    prepare_realization.py <setup.json> <run folder> <out realization.json>
+
+The setup holds the models (global.formulations, and catchments' own formulations); time, global.forcing,
+output_root and routing come from the run folder's own config/realization.json, which matches its forcings. The run
+step mounts the result over that file, so ngen (CIROH's image, unchanged) runs it. Every problem that would stop
+the run, or make ngen run something other than what the setup says, fails this step, all of them listed; nothing is
+written then."""
 import functools
 import glob
 import json
@@ -13,13 +18,14 @@ from contextlib import closing
 from pathlib import Path
 
 ID = "{" "{id}" "}"        # ngen's catchment placeholder, kept split so no template engine fills it
-MODELS = Path(__file__).with_name("models.json")     # what this image's models take and give: probe.py, at build
+MODELS = Path(__file__).with_name("models.json")     # what the run image's models take and give: probe.py, at build
+REALIZATION = os.path.join("config", "realization.json")      # where NGIAB's preparation writes it
 KEYS = {"SLOTH": "sloth", "NoahOWP": "nom", "CFE": "cfe", "CASAM": "casam", "SNOW17": "snow17",   # model_type_name
         "bmi_fortran_sac": "sac-sma", "bmi_lstm": "lstm", "bmi_rust": "lstm_rust", "DeltaModelBmi": "dhbv2"}
 
 
 def fail(message):
-    sys.exit(f"ngiab-run: {message}")
+    sys.exit(f"ngen-realization-prepare: {message}")
 
 
 def the_one(run_dir, pattern, what):
@@ -36,11 +42,20 @@ def modules(formulations):
         yield from formulation["params"].get("modules", [])
 
 
-def library_readable(path):
-    """As ngen's AbstractCLibBmiAdapter on Linux: the path, else .so <-> .dylib, else the path + .so."""
-    base, ext = os.path.splitext(path)
-    other = {".so": base + ".dylib", ".dylib": base + ".so"}.get(ext, path + ".so")
-    return os.access(path, os.R_OK) or os.access(other, os.R_OK)
+def library_found(library, run_dir):
+    """As ngen's AbstractCLibBmiAdapter on Linux: the path, else .so <-> .dylib, else the path + .so. ngen runs in
+    the run folder; a path outside it is in the run image, whose libraries models.json lists (None: not checked)."""
+    base, ext = os.path.splitext(library)
+    tried = [library, {".so": base + ".dylib", ".dylib": base + ".so"}.get(ext, library + ".so")]
+    if os.path.isabs(library):
+        # shortcut: models.json lists /dmod/shared_libs/* only, where NGIAB's models are; list more if a realization
+        # loads a library from elsewhere in the run image
+        listed = (described() or {}).get("libraries")
+        if listed is None:
+            note(f"library_file {library} isn't checked: models.json lists no libraries")
+            return True
+        return any(path in listed for path in tried)
+    return any(os.access(os.path.join(run_dir, path), os.R_OK) for path in tried)
 
 
 def catchments(run_dir):
@@ -62,7 +77,7 @@ def described():
 
 
 def note(text):
-    print(f"ngiab-run: {text}", flush=True)
+    print(f"ngen-realization-prepare: {text}", flush=True)
 
 
 def sloth_outputs(module):
@@ -92,7 +107,7 @@ def connection_problems(formulation, where=""):
     own = [sloth_outputs(part) if model == "sloth" else known["models"].get(model, {}).get("outputs", {})
            for part, model in zip(parts, models)]
     shown = [m["params"].get("model_type_name", m.get("name")) for m in parts]     # as the realization names it
-    unknown = [shown[n] for n, model in enumerate(models) if model not in known["models"]]   # their outputs aren't known
+    unknown = [shown[n] for n, model in enumerate(models) if model not in known["models"]]   # outputs unknown
     offers = {}                                               # a name -> [(module index, module, units)]
     for n in range(len(parts)):
         for output, units in own[n].items():
@@ -118,7 +133,7 @@ def connection_problems(formulation, where=""):
                 found.append(f"{where}{what}.{put} reads {source}, which no module and no forcing variable gives")
             elif len(given) > 1:
                 found.append(f"{where}{what}.{put} reads {source}, which {' and '.join(g[1] for g in given)} "
-                             f"all give: ngen would take one of them by the name alone")
+                             f"all give: ngen stops at start-up on a name two sources give")
             elif not convertible(given[0][2], wanted, known["units"]):
                 found.append(f'{where}{what}.{put} reads {source} from {given[0][1]} in "{given[0][2]}", which '
                              f'doesn\'t convert into "{wanted}": ngen would pass the values as they are')
@@ -138,9 +153,10 @@ def formulation_problems(formulations, run_dir, ids, where=""):
         params, name = formulation["params"], formulation["name"]
         what = f"{where}{name} {params.get('model_type_name', '')}".strip()
         library = params.get("library_file")
-        if library and not library_readable(os.path.join(run_dir, library)):      # ngen runs in the run folder
-            found.append(f"{what}: library_file {library} doesn't exist in this image")
-        pattern = params.get("init_config", "")
+        if library and not library_found(library, run_dir):
+            found.append(f"{what}: library_file {library} isn't in the run image or the run folder")
+        pattern = params.get("init_config", "")    # shortcut: looked for in the run folder; an absolute path is
+        # looked for in this image, right for /dev/null (SLoTH's), not for a run-image file: check it there if used
         if ID in pattern:
             some = ids()
             missing = [i for i in some if not os.path.isfile(os.path.join(run_dir, pattern.replace(ID, i)))]
@@ -193,38 +209,49 @@ def read_json(path, what):
         fail(f"can't read {what}: {err}")
 
 
-def write_realization(run_dir, config_path):
-    target = the_one(run_dir, "*realization*.json", "realization")      # the one HelloNGEN.sh runs
-    name = os.path.relpath(target, run_dir)
-    folder = read_json(target, name)
+def folder_realization(run_dir):
+    """The run folder's realization: config/realization.json, the only file HelloNGEN.sh can pick (it runs
+    config/**/*realization*.json), so the one the run step's mount covers."""
+    found = sorted(os.path.relpath(path, run_dir)
+                   for path in glob.glob(os.path.join(run_dir, "config", "**", "*realization*.json"), recursive=True,
+                                         include_hidden=True))       # find(1) sees dotfiles too
+    if found != [REALIZATION]:
+        fail(f"the run folder's config/ should hold one realization, {REALIZATION}, not "
+             f"{', '.join(found) if found else 'none'}: the run step puts this one in its place")
+    folder = read_json(os.path.join(run_dir, REALIZATION), REALIZATION)
     missing = [key for key in ("time", "output_root") if key not in folder]
     if not isinstance(folder.get("global"), dict) or "forcing" not in folder["global"]:
         missing.append("global.forcing")
     if missing:
-        fail(f"{name} has no {', '.join(missing)} to run the config with")
-    config = read_json(config_path, "the realization")
+        fail(f"{REALIZATION} has no {', '.join(missing)} to run the setup with")
+    return folder
+
+
+def prepare(setup_path, run_dir, out):
+    folder = folder_realization(run_dir)
+    config = read_json(setup_path, "the model setup")
     if not isinstance(config, dict) or not isinstance(config.get("global"), dict) \
             or not isinstance(config["global"].get("formulations"), list):
-        fail("the realization has no global.formulations to run")
-    try:                                        # a file isn't schema-checked as a config is: say, don't crash
-        realization = {"global": {**config["global"], "forcing": folder["global"]["forcing"]},
-                       **{key: folder[key] for key in ("time", "output_root", "routing") if key in folder},
-                       **({"catchments": {c: {**o, "forcing": folder["global"]["forcing"]}     # ngen wants one each
-                                          for c, o in config["catchments"].items()}} if config.get("catchments") else {})}
+        fail("the model setup has no global.formulations to run")
+    try:            # a file isn't schema-checked as a config is: say, don't crash; problems() reads it too (its
+        # other input, models.json, comes from the probe, and a test keeps it equal to the image's)
+        forcing = folder["global"]["forcing"]
+        realization = {"global": {**config["global"], "forcing": forcing},
+                       **{key: folder[key] for key in ("time", "output_root", "routing") if key in folder}}
+        if config.get("catchments"):                                                  # ngen wants a forcing each
+            realization["catchments"] = {c: {**o, "forcing": forcing} for c, o in config["catchments"].items()}
         found = problems(realization, run_dir)
     except (KeyError, TypeError, AttributeError, IndexError) as err:
-        fail(f"the realization isn't one ngen can read: {type(err).__name__} {err}")
+        fail(f"the model setup isn't one ngen can read: {type(err).__name__} {err}")
     if found:
         fail("the realization can't run here:\n  " + "\n  ".join(found))
-    with open(target, "w") as f:
+    with open(out, "w") as f:
         json.dump(realization, f, indent=2)
-    print(f"ngiab-run: wrote {name} from the config", flush=True)        # flushed: exec drops Python's buffers
+    print(f"ngen-realization-prepare: wrote the realization for {REALIZATION}", flush=True)
     return realization
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    if args[:1] == ["--realization"]:               # without it, the folder's own runs, as 2.1.1 ran it
-        given, args = args[1], args[2:]
-        write_realization(args[0], given)
-    os.execv("/ngen/HelloNGEN.sh", ["/ngen/HelloNGEN.sh", *args])
+    if len(sys.argv) != 4:
+        fail("usage: prepare_realization.py <setup.json> <run folder> <out realization.json>")
+    prepare(*sys.argv[1:])

@@ -12,12 +12,11 @@ from test_realization_builder import ENTRIES, INPUTS, hello_ngen_args, templates
 
 from hydrowf_core.adapters.argo import BadInputs, render
 from hydrowf_core.models import ENTRIES as KINDS
-from seed import ROOT, find_pipeline
+from seed import find_pipeline
 
 RUN = next(e for e in ENTRIES if e.id == "hydrowf/ngiab-run" and e.version == "2.5.0")
 RUN_26 = next(e for e in ENTRIES if e.id == "hydrowf/ngiab-run" and e.version == "2.6.0")
 RUN_27 = next(e for e in ENTRIES if e.id == "hydrowf/ngiab-run" and e.version == "2.7.0")
-IMAGE_SCRIPT = ROOT / "nextgen" / "ngiab-run" / "ngiab_run.py"                # what 2.7.0's image runs
 CHAINS = ["hydrowf/sloth-nom-cfe-chain@0.1.0", "hydrowf/lstm-chain@0.1.0"]
 LSTM = next(e for e in ENTRIES if e.id == "hydrowf/lstm-realization").model_dump(mode="json", exclude_none=True)
 
@@ -34,19 +33,16 @@ def reads(task):
 
 
 def run_script(folder, realization=None, tool=RUN):
-    """The tool's script (embedded, or from 2.7.0 on its image's) run as the step runs it, HelloNGEN.sh recorded, not
-    run: (process, saved realization)."""
+    """The tool's embedded script run as the step runs it, HelloNGEN.sh recorded, not run: (process, saved
+    realization). 2.7.0's and 2.8.0's script, in their images, left the repo with ngiab-run 3.0.0."""
     script, workdir = folder.parent / "ngiab_run.py", folder.parent
-    script.write_text(tool.files[".hydrowf/ngiab_run.py"] if tool.files else IMAGE_SCRIPT.read_text())
+    script.write_text(tool.files[".hydrowf/ngiab_run.py"])
     values = {"ngen_run": str(folder), "workdir": str(workdir), "cpu": 4, "run": "r", "realization": None}
     if realization is not None:
         values["realization"] = str(workdir / "given.json")
         (workdir / "given.json").write_text(json.dumps(realization))
     argv = tool.argv(values)
-    if tool.files:
-        argv[0] = str(script)                              # the embedded script's path
-    else:
-        argv = [str(script), *argv]                        # the image's script is the command
+    argv[0] = str(script)                                  # the embedded script's path
     code = ("import json, os, runpy, sys; "
             "os.execv = lambda path, args: (print('EXEC', json.dumps([path, args])), sys.exit(0)); "
             f"sys.argv = {argv!r}; runpy.run_path(sys.argv[0], run_name='__main__')")
@@ -181,27 +177,8 @@ def test_the_pipelines_on_run_2_6_0_publish_no_realization_from_run(pipeline, ve
 
 def test_run_2_7_0_runs_its_images_script_as_2_6_0_ran_its_own():
     assert RUN_27.files == {} and RUN_27.command == ["python3", "/opt/hydrowf/ngiab_run.py"]
-    assert f"COPY {IMAGE_SCRIPT.name} /opt/hydrowf/" in (IMAGE_SCRIPT.parent / "Dockerfile").read_text()
     assert [i.model_dump() for i in RUN_27.inputs] == [i.model_dump() for i in RUN_26.inputs]
     assert [o.model_dump() for o in RUN_27.outputs] == [o.model_dump() for o in RUN_26.outputs]
-
-
-def test_run_2_7_0_writes_the_realization_and_runs_hello_ngen(run_folder):  # noqa: F811
-    config = setup(CFE)
-    done, saved = run_script(run_folder, config, RUN_27)
-    assert done.returncode == 0, done.stderr
-    written = json.loads((run_folder / "config" / "realization.json").read_text())
-    assert written == {**FOLDER_KEYS, "global": {**config["global"], "forcing": FORCING}}
-    assert not saved.exists()
-    assert hello_ngen_args(done)[1][1:] == [str(run_folder), "auto", "4", "local"]
-
-
-def test_run_2_7_0_without_a_realization_runs_the_folders_own(run_folder):  # noqa: F811
-    before = (run_folder / "config" / "realization.json").read_text()
-    done, saved = run_script(run_folder, tool=RUN_27)
-    assert done.returncode == 0, done.stderr
-    assert (run_folder / "config" / "realization.json").read_text() == before
-    assert hello_ngen_args(done)[1][1:] == [str(run_folder), "auto", "4", "local"]
 
 
 RUN_28 = next(e for e in ENTRIES if e.id == "hydrowf/ngiab-run" and e.version == "2.8.0")
@@ -209,7 +186,7 @@ REALIZATION_RUN = {"ngen_run": "s3://my-bucket/runs/r1/", "realization": "alice/
 
 
 def test_run_2_8_0_is_2_7_0_with_the_connections_checked_in_its_image():
-    """Its image adds models.json, which ngiab_run.py checks the connections against (test_run_time_connections)."""
+    """Its image adds models.json, which ngiab_run.py checked the connections against (now ngen-realization-prepare)."""
     assert RUN_28.command == RUN_27.command and RUN_28.args == RUN_27.args and RUN_28.files == {}
     assert [i.model_dump() for i in RUN_28.inputs] == [i.model_dump() for i in RUN_27.inputs]
     assert [o.model_dump() for o in RUN_28.outputs] == [o.model_dump() for o in RUN_27.outputs]

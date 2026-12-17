@@ -1,7 +1,8 @@
-"""Describe the models of this image (/opt/hydrowf/models.json): each model chain model's BMI inputs and outputs
-with their units, the forcing variables, and which units ngen can convert between. ngiab-run's image build runs it
-on probe-run/ (one catchment's config per model, and a forcing file), and ngiab_run.py checks each realization's
-connections against what it wrote (design run-time-connection-check.md):
+"""Describe the models of CIROH's NextGen image (models.json): each model chain model's BMI inputs and outputs with
+their units, the forcing variables, which units ngen can convert between, and the model libraries the image has. The
+ngen-realization-builder image's build runs it in a stage FROM the image ngiab-run runs, on probe-run/ (one
+catchment's config per model, and a forcing file), and prepare_realization.py checks each realization against what
+it wrote (design plain-ngen-run.md):
 
     python3 probe.py > models.json        (in the run folder)
 
@@ -158,7 +159,8 @@ def described():
     variables = forcing()
     units = {u for m in models.values() for side in ("inputs", "outputs") for u in m[side].values()}
     units |= set(variables.values())
-    return {"forcing": variables, "models": models, "units": unit_groups(units)}
+    return {"forcing": variables, "libraries": sorted(glob.glob(LIBS + "*")), "models": models,
+            "units": unit_groups(units)}
 
 
 if __name__ == "__main__":

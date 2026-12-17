@@ -1,15 +1,14 @@
-"""ngen-realization-builder: a model chain (hydrowf/ngen-model-chain 1.0.0 or 1.3.0) in, a portable NextGen realization
+"""ngen-realization-builder: a model chain (hydrowf/ngen-model-chain 1.0.0 or 1.4.0) in, a portable NextGen realization
 (hydrowf/ngen-realization 2.0.0) out. The NGIAB preprocessor's own code (data_processing.create_realization) builds
-each chain as 0.1.0 does; then each of its connections ("<model>.<input> <- <source>.<name>") replaces that input's
-entry in its module's variables_names_map (docs/design/module-connections.md). A chain's groups are catchments that
-run their own chain: each gets that chain's formulation under `catchments`, and the top-level chain runs everywhere
-else (docs/design/per-catchment-chains.md). Whether the names and units fit is ngiab-run's to check, against the
-models of the image that runs them (docs/design/run-time-connection-check.md); here, a connection must name models
-of its chain, and a chain whose modules read SLoTH's constants must have SLoTH. Every problem fails the step, all of
-them listed."""
+each chain as 0.1.0 does; then each of its connections ({model, input, from, output}: `from` a model of the chain,
+or forcing) replaces that input's entry in its module's variables_names_map (docs/design/module-connections.md,
+plain-ngen-run.md). A chain's groups are catchments that run their own chain: each gets that chain's formulation
+under `catchments`, and the top-level chain runs everywhere else (docs/design/per-catchment-chains.md). Whether the
+names and units fit is ngen-realization-prepare's to check, against the models of the image that runs them; here, a
+connection must name models of its chain, and a chain whose modules read SLoTH's constants must have SLoTH. Every
+problem fails the step, all of them listed."""
 import copy
 import json
-import re
 import sys
 import tempfile
 from datetime import datetime
@@ -18,7 +17,7 @@ from pathlib import Path
 from data_processing.create_realization import ALL_SLOTH_MODEL_PARAMS, create_modular_realization, validate_models
 from data_processing.file_paths import FilePaths
 
-LINE = re.compile(r"([a-z0-9_-]+)\.([A-Za-z0-9_~]+) <- ([a-z0-9_-]+)\.([A-Za-z0-9_~]+)")
+FIELDS = ("model", "input", "from", "output")
 MAX_CATCHMENTS = 500        # hydrowf/ngen-realization 2.0.0's limit on catchments with their own formulations
 
 
@@ -55,27 +54,27 @@ def connect(realization, models, connections):
     if len(set(models)) != len(models) or len(modules) != len(models):
         return ["connections need each model once in the chain, each with its own module"]
     problems, done, names = [], {}, {}
-    for n, line in enumerate(connections, 1):
-        match = LINE.fullmatch(line)
-        if not match:
-            problems.append(f"line {n}: isn't <model>.<input> <- <source>.<name>")
+    for n, connection in enumerate(connections, 1):
+        if not isinstance(connection, dict) or sorted(connection) != sorted(FIELDS) \
+                or not all(isinstance(v, str) and v for v in connection.values()):
+            problems.append(f"connection {n}: needs model, input, from and output, each a name, and nothing else")
             continue
-        model, put, source, name = match.groups()
+        model, put, source, name = (connection[field] for field in FIELDS)
         if model not in models:
-            problems.append(f"line {n}: {model} isn't in the chain ({', '.join(models)})")
+            problems.append(f"connection {n}: {model} isn't in the chain ({', '.join(models)})")
         elif source != "forcing" and (source not in models or source == model):
-            problems.append(f"line {n}: {source} isn't another model in the chain")
+            problems.append(f"connection {n}: {source} isn't another model in the chain")
         elif source == "sloth" and name not in ALL_SLOTH_MODEL_PARAMS:     # SLoTH gets only upstream's constants
-            problems.append(f'line {n}: sloth can\'t output "{name}" here (it outputs: '
+            problems.append(f'connection {n}: sloth can\'t output "{name}" here (it outputs: '
                             f'{", ".join(ALL_SLOTH_MODEL_PARAMS)})')
         elif (model, put) in done:
-            problems.append(f"line {n}: {model}.{put} is already connected on line {done[model, put]}")
+            problems.append(f"connection {n}: {model}'s {put} is already connected by connection {done[model, put]}")
         else:
             done[model, put] = n
             renamed = {} if source == "forcing" else \
                 modules[models.index(source)]["params"].get("variables_names_map") or {}
             # shortcut: follows any variables_names_map entry, so naming one of the source's inputs reads what that
-            # input reads; telling inputs from outputs needs the models' description, which only ngiab-run has
+            # input reads; telling inputs from outputs needs the models' description, which only prepare has
             names.setdefault(model, {})[put] = renamed.get(name, name)      # the name its module offers it under
     if problems:
         return problems
@@ -117,7 +116,7 @@ def make(chain):
     groups = chain.get("groups") or []
     realization, problems = make_chain(chain["models"], chain.get("connections") or [])
     if not groups:
-        if realization is None or problems and not problems[0].startswith("line "):    # one that stops them all
+        if realization is None or problems and not problems[0].startswith("connection "):  # one that stops all
             fail(problems[0])
         if problems:
             fail("the connections can't be used:\n  " + "\n  ".join(problems))
