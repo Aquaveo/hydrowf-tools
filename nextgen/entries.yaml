@@ -4229,7 +4229,7 @@
   version: 0.6.0                                        # connections as four fields (chain 1.4.0)
   title: Build a NextGen model setup from a model chain (the NGIAB preprocessor's own code), with its connections
     and catchments that run their own chain
-  image: ghcr.io/aquaveo/ngen-realization-builder@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  image: ghcr.io/aquaveo/ngen-realization-builder@sha256:e623bb7a2aace13c4e118f0ddab227efc261171559062b36370439e93c292550
   command: [python3, /opt/hydrowf/build_realization.py]
   env:
     HOME: '{workdir}'
@@ -4253,7 +4253,7 @@
   id: hydrowf/ngen-realization-prepare
   version: 1.0.0
   title: Prepare a NextGen realization for a run folder, checked against the models of the image that runs it
-  image: ghcr.io/aquaveo/ngen-realization-builder@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  image: ghcr.io/aquaveo/ngen-realization-builder@sha256:e623bb7a2aace13c4e118f0ddab227efc261171559062b36370439e93c292550
   command: [python3, /opt/hydrowf/prepare_realization.py]
   args: ['{setup}', '{ngen_run}', '{workdir}/realization.json']
   inputs:
