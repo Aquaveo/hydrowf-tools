@@ -90,10 +90,17 @@ def connect(realization, models, connections):
 
 
 def sloth_problem(realization, models):
-    """Why the chain can't run without SLoTH, or None: upstream's wiring reads some inputs from SLoTH's constants, and
-    ngen stops at start-up when nothing gives one ("cannot find available data provider")."""
+    """Why the chain can't run for SLoTH, or None: upstream's wiring reads some inputs from SLoTH's constants, and
+    ngen stops at start-up when nothing gives one ("cannot find available data provider"). Upstream keeps SLoTH where
+    the chain lists it, so a model before it would read what no earlier module gives; and the chain's graph draws a
+    default only from a model before its reader (docs/design/default-connections.md)."""
     if "sloth" in models:
-        return None
+        modules = realization["global"]["formulations"][0]["params"]["modules"]
+        reads = [(module["params"].get("variables_names_map") or {}).values() for module in modules]
+        early = [model for model, names in zip(models, reads[:models.index("sloth")])
+                 if any(v in ALL_SLOTH_MODEL_PARAMS for v in names)]
+        return f"sloth comes after {', '.join(early)}, which read{'s' if len(early) == 1 else ''} its constants: " \
+               f"put sloth first" if early else None
     read = [v for f in realization["global"]["formulations"] for m in f["params"].get("modules") or [f]
             for v in (m["params"].get("variables_names_map") or {}).values() if v in ALL_SLOTH_MODEL_PARAMS]
     if read:
