@@ -1,6 +1,6 @@
 # Run CIROH's NextGen image as it is; check realizations in our own tools
 
-Status: approved 2026-12-16. Replaces [run-time-connection-check.md](run-time-connection-check.md) §2 (the checks in
+Status: approved 2026-12-16; done 2026-12-17 (§8). Replaces [run-time-connection-check.md](run-time-connection-check.md) §2 (the checks in
 ngiab-run's wrapper) and changes how chains name their connections ([module-connections.md](module-connections.md)).
 
 ## 1. Summary
@@ -304,6 +304,6 @@ needs only Python's standard library.
 | 0 | Nested mount prototype | done (§3) |
 | 1 | Read ngen's source order; settle §6 | done (§6) |
 | 2 | Schema 1.4.0, builder 0.6.0, prepare tool, image, run 3.0.0, datatype, pipelines, configs, tests; tag the image, pin its digest | hydrowf-tools, one PR; smoke-tested in Docker 2026-12-16 (builder, prepare, then CIROH's image with the file bind-mounted: ngen ran the prepared realization) |
-| 3 | Nested-path test | hydrowf-core |
-| 4 | Table field | hydrowf-studio |
-| 5 | Seed and withdraw in the dev registry; live checks (§7) | kind |
+| 3 | Nested-path test | done: hydrowf-core #66 |
+| 4 | Table field | done: hydrowf-studio #43 (a numbered block per row: the inspector is too narrow for a grid) |
+| 5 | Seed and withdraw in the dev registry; live checks (§7) | done on kind 2026-12-17: the four checks passed (1: the saved `ngen-run.tgz` holds one `config/realization.json`, the builder's formulations with the folder's time and forcing; 2 and 3: `prepare-realization` failed with the message, `run` skipped; 4: run through a one-step test pipeline, since OGC serves pipelines, not tools: the folder's realization ran unchanged). The 4.7 entries were withdrawn and removed from `entries.yaml` |

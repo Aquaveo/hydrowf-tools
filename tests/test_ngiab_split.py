@@ -181,24 +181,13 @@ def test_run_2_7_0_runs_its_images_script_as_2_6_0_ran_its_own():
     assert [o.model_dump() for o in RUN_27.outputs] == [o.model_dump() for o in RUN_26.outputs]
 
 
-RUN_28 = next(e for e in ENTRIES if e.id == "hydrowf/ngiab-run" and e.version == "2.8.0")
 REALIZATION_RUN = {"ngen_run": "s3://my-bucket/runs/r1/", "realization": "alice/lstm@0.1.0"}
 
 
-def test_run_2_8_0_is_2_7_0_with_the_connections_checked_in_its_image():
-    """Its image adds models.json, which ngiab_run.py checked the connections against (now ngen-realization-prepare)."""
-    assert RUN_28.command == RUN_27.command and RUN_28.args == RUN_27.args and RUN_28.files == {}
-    assert [i.model_dump() for i in RUN_28.inputs] == [i.model_dump() for i in RUN_27.inputs]
-    assert [o.model_dump() for o in RUN_28.outputs] == [o.model_dump() for o in RUN_27.outputs]
-    assert RUN_28.image != RUN_27.image
-
-
+# ngiab-run 2.8.0 and the pipelines on it were withdrawn for 3.0.0 (docs/design/plain-ngen-run.md)
 @pytest.mark.parametrize("pipeline, version, inputs, run", [
     ("hydrowf/ngiab-realization-run", "0.5.0", REALIZATION_RUN, RUN_27),
-    ("hydrowf/ngiab-simulation", "0.18.0", {**INPUTS, "chains": CHAINS}, RUN_28),
-    ("hydrowf/ngiab-simulation-on-basin", "0.7.0", {**BASIN, "chains": CHAINS}, RUN_28),
-    ("hydrowf/ngiab-realization-run", "0.6.0", REALIZATION_RUN, RUN_28),
-], ids=["realization-run on 2.7.0", "simulation", "on-basin", "realization-run"])
+], ids=["realization-run on 2.7.0"])
 def test_the_pipelines_on_run_2_7_0_on_run_its_image(pipeline, version, inputs, run):
     config = KINDS.validate_python([{**LSTM, "id": "alice/lstm", "type": {**LSTM["type"], "version": "2.0.0"}}])
     entries = [*ENTRIES, *config]
