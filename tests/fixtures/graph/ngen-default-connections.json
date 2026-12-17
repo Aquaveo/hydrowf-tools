@@ -1,0 +1,561 @@
+{
+ "about": "Exported by nextgen/ngen-realization-builder/default_connections.py --chains in the builder image (docs/design/default-connections.md); re-export when the preprocessor image changes.",
+ "preprocessor": "ghcr.io/aquaveo/ngiab-preprocess@sha256:6a39edcb49f5bac72936b56b1dc3fa158caea0c08e09ec7b73b80b6c726e4f81",
+ "connections": [
+  {
+   "model": "nom",
+   "input": "PRCPNONC",
+   "from": "forcing",
+   "output": "precip_rate"
+  },
+  {
+   "model": "nom",
+   "input": "Q2",
+   "from": "forcing",
+   "output": "SPFH_2maboveground"
+  },
+  {
+   "model": "nom",
+   "input": "SFCTMP",
+   "from": "forcing",
+   "output": "TMP_2maboveground"
+  },
+  {
+   "model": "nom",
+   "input": "UU",
+   "from": "forcing",
+   "output": "UGRD_10maboveground"
+  },
+  {
+   "model": "nom",
+   "input": "VV",
+   "from": "forcing",
+   "output": "VGRD_10maboveground"
+  },
+  {
+   "model": "nom",
+   "input": "LWDN",
+   "from": "forcing",
+   "output": "DLWRF_surface"
+  },
+  {
+   "model": "nom",
+   "input": "SOLDN",
+   "from": "forcing",
+   "output": "DSWRF_surface"
+  },
+  {
+   "model": "nom",
+   "input": "SFCPRS",
+   "from": "forcing",
+   "output": "PRES_surface"
+  },
+  {
+   "model": "cfe",
+   "input": "atmosphere_water__liquid_equivalent_precipitation_rate",
+   "from": "forcing",
+   "output": "APCP_surface"
+  },
+  {
+   "model": "cfe",
+   "input": "water_potential_evaporation_flux",
+   "from": "sloth",
+   "output": "sloth_pet"
+  },
+  {
+   "model": "cfe",
+   "input": "ice_fraction_schaake",
+   "from": "sloth",
+   "output": "sloth_ice_fraction_schaake"
+  },
+  {
+   "model": "cfe",
+   "input": "ice_fraction_xinanjiang",
+   "from": "sloth",
+   "output": "sloth_ice_fraction_xinanjiang"
+  },
+  {
+   "model": "cfe",
+   "input": "soil_moisture_profile",
+   "from": "sloth",
+   "output": "sloth_soil_moisture_profile"
+  },
+  {
+   "model": "cfe",
+   "input": "atmosphere_water__liquid_equivalent_precipitation_rate",
+   "from": "nom",
+   "output": "QINSUR"
+  },
+  {
+   "model": "cfe",
+   "input": "water_potential_evaporation_flux",
+   "from": "nom",
+   "output": "EVAPOTRANS"
+  },
+  {
+   "model": "cfe",
+   "input": "atmosphere_water__liquid_equivalent_precipitation_rate",
+   "from": "snow17",
+   "output": "raim"
+  },
+  {
+   "model": "casam",
+   "input": "precipitation_rate",
+   "from": "forcing",
+   "output": "precip_rate"
+  },
+  {
+   "model": "casam",
+   "input": "potential_evapotranspiration_rate",
+   "from": "sloth",
+   "output": "sloth_pet"
+  },
+  {
+   "model": "casam",
+   "input": "soil_temperature_profile",
+   "from": "sloth",
+   "output": "sloth_soil_temperature_profile"
+  },
+  {
+   "model": "casam",
+   "input": "potential_evapotranspiration_rate",
+   "from": "nom",
+   "output": "EVAPOTRANS"
+  },
+  {
+   "model": "casam",
+   "input": "precipitation_rate",
+   "from": "snow17",
+   "output": "raim"
+  },
+  {
+   "model": "snow17",
+   "input": "precip",
+   "from": "forcing",
+   "output": "atmosphere_water__liquid_equivalent_precipitation_rate"
+  },
+  {
+   "model": "snow17",
+   "input": "tair",
+   "from": "forcing",
+   "output": "land_surface_air__temperature"
+  },
+  {
+   "model": "sac-sma",
+   "input": "precip",
+   "from": "forcing",
+   "output": "atmosphere_water__liquid_equivalent_precipitation_rate"
+  },
+  {
+   "model": "sac-sma",
+   "input": "tair",
+   "from": "forcing",
+   "output": "land_surface_air__temperature"
+  },
+  {
+   "model": "sac-sma",
+   "input": "pet",
+   "from": "sloth",
+   "output": "sloth_pet"
+  },
+  {
+   "model": "sac-sma",
+   "input": "pet",
+   "from": "nom",
+   "output": "EVAPOTRANS"
+  },
+  {
+   "model": "sac-sma",
+   "input": "precip",
+   "from": "snow17",
+   "output": "raim"
+  },
+  {
+   "model": "dhbv2",
+   "input": "atmosphere_water__liquid_equivalent_precipitation_rate",
+   "from": "forcing",
+   "output": "precip_rate"
+  },
+  {
+   "model": "dhbv2",
+   "input": "land_surface_air__temperature",
+   "from": "forcing",
+   "output": "TMP_2maboveground"
+  },
+  {
+   "model": "dhbv2",
+   "input": "atmosphere_air_water~vapor__relative_saturation",
+   "from": "forcing",
+   "output": "SPFH_2maboveground"
+  },
+  {
+   "model": "dhbv2",
+   "input": "land_surface_radiation~incoming~longwave__energy_flux",
+   "from": "forcing",
+   "output": "DLWRF_surface"
+  },
+  {
+   "model": "dhbv2",
+   "input": "land_surface_radiation~incoming~shortwave__energy_flux",
+   "from": "forcing",
+   "output": "DSWRF_surface"
+  },
+  {
+   "model": "dhbv2",
+   "input": "land_surface_air__pressure",
+   "from": "forcing",
+   "output": "PRES_surface"
+  },
+  {
+   "model": "dhbv2",
+   "input": "land_surface_wind__x_component_of_velocity",
+   "from": "forcing",
+   "output": "UGRD_10maboveground"
+  },
+  {
+   "model": "dhbv2",
+   "input": "land_surface_wind__y_component_of_velocity",
+   "from": "forcing",
+   "output": "VGRD_10maboveground"
+  },
+  {
+   "model": "dhbv2",
+   "input": "land_surface_water__runoff_volume_flux",
+   "from": "forcing",
+   "output": "streamflow"
+  },
+  {
+   "model": "dhbv2_daily",
+   "input": "atmosphere_water__liquid_equivalent_precipitation_rate",
+   "from": "forcing",
+   "output": "precip_rate"
+  },
+  {
+   "model": "dhbv2_daily",
+   "input": "land_surface_air__temperature",
+   "from": "forcing",
+   "output": "TMP_2maboveground"
+  },
+  {
+   "model": "dhbv2_daily",
+   "input": "atmosphere_air_water~vapor__relative_saturation",
+   "from": "forcing",
+   "output": "SPFH_2maboveground"
+  },
+  {
+   "model": "dhbv2_daily",
+   "input": "land_surface_radiation~incoming~longwave__energy_flux",
+   "from": "forcing",
+   "output": "DLWRF_surface"
+  },
+  {
+   "model": "dhbv2_daily",
+   "input": "land_surface_radiation~incoming~shortwave__energy_flux",
+   "from": "forcing",
+   "output": "DSWRF_surface"
+  },
+  {
+   "model": "dhbv2_daily",
+   "input": "land_surface_air__pressure",
+   "from": "forcing",
+   "output": "PRES_surface"
+  },
+  {
+   "model": "dhbv2_daily",
+   "input": "land_surface_wind__x_component_of_velocity",
+   "from": "forcing",
+   "output": "UGRD_10maboveground"
+  },
+  {
+   "model": "dhbv2_daily",
+   "input": "land_surface_wind__y_component_of_velocity",
+   "from": "forcing",
+   "output": "VGRD_10maboveground"
+  },
+  {
+   "model": "dhbv2_daily",
+   "input": "land_surface_water__runoff_volume_flux",
+   "from": "forcing",
+   "output": "streamflow"
+  },
+  {
+   "model": "summa",
+   "input": "atmosphere_water__precipitation_mass_flux",
+   "from": "forcing",
+   "output": "precip_rate"
+  },
+  {
+   "model": "summa",
+   "input": "land_surface_air__temperature",
+   "from": "forcing",
+   "output": "TMP_2maboveground"
+  },
+  {
+   "model": "summa",
+   "input": "atmosphere_air_water~vapor__relative_saturation",
+   "from": "forcing",
+   "output": "SPFH_2maboveground"
+  },
+  {
+   "model": "summa",
+   "input": "land_surface_wind__x_component_of_velocity",
+   "from": "forcing",
+   "output": "UGRD_10maboveground"
+  },
+  {
+   "model": "summa",
+   "input": "land_surface_wind__y_component_of_velocity",
+   "from": "forcing",
+   "output": "VGRD_10maboveground"
+  },
+  {
+   "model": "summa",
+   "input": "land_surface_radiation~incoming~shortwave__energy_flux",
+   "from": "forcing",
+   "output": "DSWRF_surface"
+  },
+  {
+   "model": "summa",
+   "input": "land_surface_radiation~incoming~longwave__energy_flux",
+   "from": "forcing",
+   "output": "DLWRF_surface"
+  },
+  {
+   "model": "summa",
+   "input": "land_surface_air__pressure",
+   "from": "forcing",
+   "output": "PRES_surface"
+  }
+ ],
+ "chains": [
+  {
+   "models": [
+    "sloth",
+    "nom",
+    "cfe"
+   ],
+   "connections": [],
+   "maps": [
+    {},
+    {
+     "PRCPNONC": "precip_rate",
+     "Q2": "SPFH_2maboveground",
+     "SFCTMP": "TMP_2maboveground",
+     "UU": "UGRD_10maboveground",
+     "VV": "VGRD_10maboveground",
+     "LWDN": "DLWRF_surface",
+     "SOLDN": "DSWRF_surface",
+     "SFCPRS": "PRES_surface"
+    },
+    {
+     "atmosphere_water__liquid_equivalent_precipitation_rate": "QINSUR",
+     "water_potential_evaporation_flux": "EVAPOTRANS",
+     "ice_fraction_schaake": "sloth_ice_fraction_schaake",
+     "ice_fraction_xinanjiang": "sloth_ice_fraction_xinanjiang",
+     "soil_moisture_profile": "sloth_soil_moisture_profile"
+    }
+   ]
+  },
+  {
+   "models": [
+    "lstm"
+   ],
+   "connections": [],
+   "maps": [
+    {}
+   ]
+  },
+  {
+   "models": [
+    "sloth",
+    "nom",
+    "cfe"
+   ],
+   "connections": [
+    {
+     "model": "cfe",
+     "input": "atmosphere_water__liquid_equivalent_precipitation_rate",
+     "from": "forcing",
+     "output": "APCP_surface"
+    }
+   ],
+   "maps": [
+    {},
+    {
+     "PRCPNONC": "precip_rate",
+     "Q2": "SPFH_2maboveground",
+     "SFCTMP": "TMP_2maboveground",
+     "UU": "UGRD_10maboveground",
+     "VV": "VGRD_10maboveground",
+     "LWDN": "DLWRF_surface",
+     "SOLDN": "DSWRF_surface",
+     "SFCPRS": "PRES_surface"
+    },
+    {
+     "atmosphere_water__liquid_equivalent_precipitation_rate": "APCP_surface",
+     "water_potential_evaporation_flux": "EVAPOTRANS",
+     "ice_fraction_schaake": "sloth_ice_fraction_schaake",
+     "ice_fraction_xinanjiang": "sloth_ice_fraction_xinanjiang",
+     "soil_moisture_profile": "sloth_soil_moisture_profile"
+    }
+   ]
+  },
+  {
+   "models": [
+    "snow17",
+    "nom",
+    "sac-sma"
+   ],
+   "connections": [],
+   "maps": [
+    {
+     "precip": "atmosphere_water__liquid_equivalent_precipitation_rate",
+     "tair": "land_surface_air__temperature"
+    },
+    {
+     "PRCPNONC": "precip_rate",
+     "Q2": "SPFH_2maboveground",
+     "SFCTMP": "TMP_2maboveground",
+     "UU": "UGRD_10maboveground",
+     "VV": "VGRD_10maboveground",
+     "LWDN": "DLWRF_surface",
+     "SOLDN": "DSWRF_surface",
+     "SFCPRS": "PRES_surface"
+    },
+    {
+     "precip": "raim",
+     "tair": "land_surface_air__temperature",
+     "pet": "EVAPOTRANS"
+    }
+   ]
+  },
+  {
+   "models": [
+    "sloth",
+    "nom",
+    "snow17",
+    "cfe"
+   ],
+   "connections": [],
+   "maps": [
+    {},
+    {
+     "PRCPNONC": "precip_rate",
+     "Q2": "SPFH_2maboveground",
+     "SFCTMP": "TMP_2maboveground",
+     "UU": "UGRD_10maboveground",
+     "VV": "VGRD_10maboveground",
+     "LWDN": "DLWRF_surface",
+     "SOLDN": "DSWRF_surface",
+     "SFCPRS": "PRES_surface"
+    },
+    {
+     "precip": "atmosphere_water__liquid_equivalent_precipitation_rate",
+     "tair": "land_surface_air__temperature"
+    },
+    {
+     "atmosphere_water__liquid_equivalent_precipitation_rate": "raim",
+     "water_potential_evaporation_flux": "EVAPOTRANS",
+     "ice_fraction_schaake": "sloth_ice_fraction_schaake",
+     "ice_fraction_xinanjiang": "sloth_ice_fraction_xinanjiang",
+     "soil_moisture_profile": "sloth_soil_moisture_profile"
+    }
+   ]
+  },
+  {
+   "models": [
+    "sloth",
+    "snow17",
+    "cfe"
+   ],
+   "connections": [],
+   "maps": [
+    {},
+    {
+     "precip": "atmosphere_water__liquid_equivalent_precipitation_rate",
+     "tair": "land_surface_air__temperature"
+    },
+    {
+     "atmosphere_water__liquid_equivalent_precipitation_rate": "raim",
+     "water_potential_evaporation_flux": "sloth_pet",
+     "ice_fraction_schaake": "sloth_ice_fraction_schaake",
+     "ice_fraction_xinanjiang": "sloth_ice_fraction_xinanjiang",
+     "soil_moisture_profile": "sloth_soil_moisture_profile"
+    }
+   ]
+  },
+  {
+   "models": [
+    "sloth",
+    "nom",
+    "casam"
+   ],
+   "connections": [],
+   "maps": [
+    {},
+    {
+     "PRCPNONC": "precip_rate",
+     "Q2": "SPFH_2maboveground",
+     "SFCTMP": "TMP_2maboveground",
+     "UU": "UGRD_10maboveground",
+     "VV": "VGRD_10maboveground",
+     "LWDN": "DLWRF_surface",
+     "SOLDN": "DSWRF_surface",
+     "SFCPRS": "PRES_surface"
+    },
+    {
+     "precipitation_rate": "precip_rate",
+     "potential_evapotranspiration_rate": "EVAPOTRANS",
+     "soil_temperature_profile": "sloth_soil_temperature_profile"
+    }
+   ]
+  },
+  {
+   "models": [
+    "dhbv2"
+   ],
+   "connections": [],
+   "maps": [
+    {
+     "atmosphere_water__liquid_equivalent_precipitation_rate": "precip_rate",
+     "land_surface_air__temperature": "TMP_2maboveground",
+     "atmosphere_air_water~vapor__relative_saturation": "SPFH_2maboveground",
+     "land_surface_radiation~incoming~longwave__energy_flux": "DLWRF_surface",
+     "land_surface_radiation~incoming~shortwave__energy_flux": "DSWRF_surface",
+     "land_surface_air__pressure": "PRES_surface",
+     "land_surface_wind__x_component_of_velocity": "UGRD_10maboveground",
+     "land_surface_wind__y_component_of_velocity": "VGRD_10maboveground",
+     "land_surface_water__runoff_volume_flux": "streamflow"
+    }
+   ]
+  },
+  {
+   "models": [
+    "sloth",
+    "cfe",
+    "snow17",
+    "sac-sma"
+   ],
+   "connections": [],
+   "maps": [
+    {},
+    {
+     "atmosphere_water__liquid_equivalent_precipitation_rate": "APCP_surface",
+     "water_potential_evaporation_flux": "sloth_pet",
+     "ice_fraction_schaake": "sloth_ice_fraction_schaake",
+     "ice_fraction_xinanjiang": "sloth_ice_fraction_xinanjiang",
+     "soil_moisture_profile": "sloth_soil_moisture_profile"
+    },
+    {
+     "precip": "atmosphere_water__liquid_equivalent_precipitation_rate",
+     "tair": "land_surface_air__temperature"
+    },
+    {
+     "precip": "raim",
+     "tair": "land_surface_air__temperature",
+     "pet": "sloth_pet"
+    }
+   ]
+  }
+ ]
+}
