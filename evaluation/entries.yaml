@@ -127,6 +127,39 @@
   cpu: 2
   ram_mb: 6144                            # as 0.1.0: 3.6 GiB measured at peak with the NWM baseline
 
+- kind: tool
+  id: hydrowf/teehr-evaluate
+  version: 0.1.2                                        # 0.1.1 with its official tags
+  title: Evaluate simulated time series against USGS observations (TEEHR)
+  image: ghcr.io/aquaveo/teehr-evaluate@sha256:3e0a61cfcdf8a9d7338759e2044202b2652465c077ac9da735d4376e1796e443   # 0.1.1
+  command: [/app/entrypoint.sh, python, /app/teehr_evaluate.py]
+  args:
+    - "{timeseries}"
+    - --output
+    - "{workdir}/evaluation"
+    - --run-id
+    - "{run}"
+    - --metrics
+    - "{metrics}"
+    - --baseline
+    - "{baseline}"
+  inputs:
+    - {name: timeseries, type: dataset, data: hydrowf/teehr-timeseries}          # read in place with the step's keys
+    - {name: metrics, type: string, default: "kge,nse,relative_bias,rmsdr",
+       pattern: '(kge|kge_mod1|kge_mod2|nse|nnse|relative_bias|rmsdr|rmse|mae|pearson|r2|annual_peak_relative_bias)(,(kge|kge_mod1|kge_mod2|nse|nnse|relative_bias|rmsdr|rmse|mae|pearson|r2|annual_peak_relative_bias))*',
+       description: "comma-separated, from kge, kge_mod1, kge_mod2, nse, nnse, relative_bias, rmsdr, rmse, mae, pearson, r2, annual_peak_relative_bias; a repeated name is dropped"}
+    - {name: baseline, type: enum, symbols: [none, nwm30_retrospective], default: none,
+       description: "nwm30_retrospective also evaluates the NWM 3.0 retrospective at the same gages (1979-02 to 2023-01)"}
+  outputs:
+    - {name: evaluation, type: directory, data: hydrowf/teehr-metrics, path: evaluation}
+  env:                                    # as 0.1.0: on the workdir, render's emptyDir
+    HOME: "{workdir}"
+    TMPDIR: "{workdir}"
+  network: true
+  cpu: 2
+  ram_mb: 6144                            # as 0.1.0: 3.6 GiB measured at peak with the NWM baseline
+  tags: [evaluation, teehr]
+
 # 0.2.0: teehr-evaluate 0.1.1
 - kind: pipeline
   id: hydrowf/teehr-evaluation

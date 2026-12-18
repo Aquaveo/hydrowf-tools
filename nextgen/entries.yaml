@@ -53,6 +53,21 @@
     - {name: region, type: file, data: hydrowf/hydrofabric-gpkg, path: region.gpkg}
   runs_on: [argo]
 
+- kind: tool
+  id: hydrowf/hydrofabric-subset
+  version: 0.1.1                                        # 0.1.0 with its official tags
+  title: Hydrofabric subset (upstream of a gage)
+  image: ghcr.io/example/hydrofabric-subset:0.1.0
+  command: [hydrofabric-subset]
+  args: [--id, "{outlet}", --out, "{workdir}/region.gpkg"]
+  inputs:
+    - {name: hydrofabric, type: dataset, data: hydrowf/hydrofabric}
+    - {name: outlet, type: string, pattern: '(gage|cat)-[0-9A-Za-z]+', description: "gage-… or cat-…"}
+  outputs:
+    - {name: region, type: file, data: hydrowf/hydrofabric-gpkg, path: region.gpkg}
+  runs_on: [argo]
+  tags: [nextgen, hydrofabric, preprocessing]
+
 - kind: datatype
   id: hydrowf/hydrofabric-gpkg
   version: 1.0.0
@@ -270,6 +285,61 @@
   cpu: 4
   ram_mb: 16384
 
+- kind: tool
+  id: hydrowf/ngiab-preprocess
+  version: 5.1.1                                        # 5.1.0 with its official tags
+  title: NGIAB data preprocess
+  image: ghcr.io/aquaveo/ngiab-preprocess@sha256:6a39edcb49f5bac72936b56b1dc3fa158caea0c08e09ec7b73b80b6c726e4f81   # 5.0.0
+  command: [cli]
+  # The preprocessor reads the hydrofabric from ~/.ngiab/hydrofabric/v2.2/, so HOME is the workdir.
+  env: {HOME: "{workdir}"}
+  files: {.ngiab/hydrofabric/v2.2/no_update: ""}       # stops validate_hydrofabric() from prompting
+  network: true                                         # forcings come from public S3 buckets
+  args:
+    - --output_root
+    - "{workdir}"
+    - -o
+    - "{workdir}/ngen-run"
+    - -s
+    - -f
+    - -r
+    - -i
+    - "{feature}"
+    - --start_date
+    - "{start_date}"
+    - --end_date
+    - "{end_date}"
+    - {when: model, args: ["--{model}"]}
+    - --source
+    - "{source}"
+    - --subset_type
+    - "{subset_type}"
+    - {when: nwm_gw, args: [--nwm_gw]}
+    - --precip_max_gap
+    - "{precip_max_gap}"
+  inputs:
+    # the forms ngiab_data_cli parses: gage-<id> is looked up, anything else becomes cat-<last part>;
+    # dates are strptime "%Y-%m-%d" or "%Y-%m-%d %H:%M"
+    - {name: feature, type: string, pattern: '(gage|cat|wb)-[0-9A-Za-z]+|[0-9]+',
+       description: "gage-01646500, or a catchment: cat-5173 (wb-5173 and 5173 mean the same)"}
+    - {name: start_date, type: string, pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?', description: "2017-10-01 or 2017-10-01 06:00"}
+    - {name: end_date, type: string, pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?'}
+    - {name: model, type: enum, symbols: [lstm, lstm_rust, dhbv2, dhbv2_daily, summa, snow17, sacsma],
+       optional: true, description: "empty = CFE + NOAH-OWP"}
+    - {name: source, type: enum, symbols: [nwm, aorc], default: nwm}
+    - {name: subset_type, type: enum, symbols: [nexus, catchment], default: nexus}
+    - {name: nwm_gw, type: boolean, default: false}
+    - {name: precip_max_gap, type: int, default: 6}
+    - {name: hydrofabric, type: file, data: hydrowf/hydrofabric-gpkg,
+       path: .ngiab/hydrofabric/v2.2/conus_nextgen.gpkg}
+    - {name: hydrofabric_graph, type: file, data: hydrowf/hydrofabric-graph, optional: true,
+       path: .ngiab/hydrofabric/v2.2/conus_igraph_network.gpickle}
+  outputs:
+    - {name: ngen_run, type: directory, data: hydrowf/ngen-run, path: ngen-run}
+  cpu: 4
+  ram_mb: 16384
+  tags: [nextgen, ngiab, preprocessing, forcing, hydrofabric]
+
 # From hydrowf-tools nextgen/ngiab-run/ngiab-run.cwl. No command: the image's ENTRYPOINT
 # (/ngen/HelloNGEN.sh) takes <run dir> auto <procs> local.
 
@@ -433,6 +503,43 @@
   ram_mb: 2048
 
 - kind: tool
+  id: hydrowf/ngiab-models
+  version: 0.4.1                                        # 0.4.0 with its official tags
+  title: NextGen model chain (rebuild the realization)
+  image: ghcr.io/aquaveo/ngiab-preprocess@sha256:6a39edcb49f5bac72936b56b1dc3fa158caea0c08e09ec7b73b80b6c726e4f81   # 5.0.0
+  command: [cli]
+  env: {HOME: "{workdir}"}
+  files: {.ngiab/hydrofabric/v2.2/no_update: ""}       # the preprocessor keeps its settings under ~/.ngiab
+  network: true                                         # model parameters come from public S3
+  args:
+    - --output_root
+    - "{workdir}"
+    - --vpu
+    - "01"
+    - -o
+    - "{workdir}/ngen-run"
+    - -r
+    - --models
+    - "{models}"
+    - --start_date
+    - "{start_date}"
+    - --end_date
+    - "{end_date}"
+  inputs:
+    - {name: ngen_run, type: directory, data: hydrowf/ngen-run, path: ngen-run}
+    # the chains that ran end to end on the pinned ngiab-run image
+    - {name: models, type: enum, many: true, symbols: [sloth, nom, cfe, casam, snow17, sac-sma, lstm, lstm_rust, dhbv2],
+       description: "the models in the order they run, e.g. sloth nom cfe, snow17 nom sac-sma, sloth nom casam, lstm or dhbv2. dhbv2 gives zero runoff for its first 358 days (it warms up on 351 days of history): start a year early. casam gives no streamflow in this setup (all rain infiltrates)"}
+    - {name: start_date, type: string, pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?',
+       description: "the run folder's start; its forcings must cover it"}
+    - {name: end_date, type: string, pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?'}
+  outputs:
+    - {name: ngen_run, type: directory, data: hydrowf/ngen-run, path: ngen-run}   # same folder
+  cpu: 1
+  ram_mb: 2048
+  tags: [nextgen, ngiab, realization]
+
+- kind: tool
   id: hydrowf/ngiab-run
   version: 2.1.0
   title: NextGen run (NGIAB)
@@ -540,6 +647,22 @@
   cpu: 1
   ram_mb: 512
 
+- kind: tool
+  id: hydrowf/cng-to-ngen
+  version: 0.1.1                                        # 0.1.0 with its official tags
+  title: Cloud-native files back to an NGIAB run folder
+  image: ghcr.io/aquaveo/cng-to-ngen@sha256:410f23c307dab44f735d839ed2d7005973c3aa92daa8ecf8630714f663c56b08   # 0.1.0
+  command: [python, /app/cng_to_ngen.py]
+  args: ["{cng}", --output, "{workdir}/ngen-run"]
+  inputs:
+    - {name: cng, type: directory, data: hydrowf/ngen-cng, path: ngen-run_cng,
+       description: "from ngiab-to-cng 0.3.0 or later (its manifest lists `rerun`)"}
+  outputs:
+    - {name: ngen_run, type: directory, data: hydrowf/ngen-run, path: ngen-run}
+  cpu: 1
+  ram_mb: 512
+  tags: [nextgen, ngiab, cng]
+
 # From hydrowf-tools nextgen/ngiab-calibrate (ngiab-cal + ngen-cal, built on the image ngiab-run
 # uses). `command` repeats its ENTRYPOINT, as for ngiab-to-cng. The script copies the run
 # folder to the output path and calibrates the copy (DDS, KGE against the gage's USGS observations):
@@ -574,6 +697,38 @@
     - {name: ngen_run, type: directory, data: hydrowf/ngen-run, path: ngen-run_calibrated}
   cpu: 4
   ram_mb: 4096                                          # from the CWL; checked on the first kind run
+
+- kind: tool
+  id: hydrowf/ngiab-calibrate
+  version: 0.2.1                                        # 0.2.0 with its official tags
+  title: NextGen calibration (ngiab-cal)
+  image: ghcr.io/aquaveo/ngiab-calibrate@sha256:51a12857ac87b8b2a9decde21f9885370812752fc84816252e5f269258cef79b   # 0.2.0
+  command: [/opt/ngiab_calibrate.sh]
+  # The image runs as uid 1000, which has no passwd entry, so HOME is "/" and hydrotools' USGS cache
+  # (~/.ngiab) can't be created; cwltool sets HOME to the output dir, Argo doesn't.
+  env: {HOME: "{workdir}"}
+  network: true                                         # USGS observations
+  args:
+    - "{ngen_run}"
+    - "{workdir}/ngen-run_calibrated"
+    - "{gage}"
+    - "{iterations}"
+    - "{warmup_days}"
+    - "{calibration_ratio}"
+  inputs:
+    - {name: ngen_run, type: directory, data: hydrowf/ngen-run, path: ngen-run,
+       description: "CFE + Noah-OWP-Modular, the only formulation ngiab-cal calibrates"}
+    - {name: gage, type: string, pattern: '(gage-)?[0-9A-Za-z]+',
+       description: "USGS gage in the subset, 01031510 or gage-01031510"}
+    - {name: iterations, type: int, default: 100, description: DDS iterations}
+    - {name: warmup_days, type: int, default: 365, description: days excluded from the objective}
+    - {name: calibration_ratio, type: float, default: 0.5,
+       description: share of the period after warm-up used for calibration; the rest validates}
+  outputs:
+    - {name: ngen_run, type: directory, data: hydrowf/ngen-run, path: ngen-run_calibrated}
+  cpu: 4
+  ram_mb: 4096                                          # from the CWL; checked on the first kind run
+  tags: [nextgen, ngiab, calibration]
 
 - kind: pipeline
   id: hydrowf/ngiab-prepare
@@ -2306,6 +2461,45 @@
   cpu: 1
   ram_mb: 2048
 
+- kind: tool
+  id: hydrowf/ngiab-to-cng
+  version: 0.7.1                                        # 0.7.0 with its official tags
+  title: NGIAB run to cloud-native files, or to TEEHR time series for evaluation
+  image: ghcr.io/aquaveo/ngiab-to-cng@sha256:92ace6615cc168a555e0d65cc0619d8101d0a0552e21094b38c748969626783d
+  command:
+  - python
+  - /app/ngiab_to_cng.py
+  args:
+  - '{ngen_run}'
+  - --output
+  - '{workdir}/ngen-run_cng'
+  - --run-id
+  - '{run}'
+  - --configuration-name
+  - '{configuration_name}'
+  - --format
+  - '{cng_format}'
+  inputs:
+  - name: ngen_run
+    type: directory
+    data: hydrowf/ngen-run
+    path: ngen-run
+  - name: configuration_name
+    type: string
+    default: ngiab
+    pattern: '[A-Za-z0-9][A-Za-z0-9_-]*'
+    description: TEEHR configuration name; usgs_observations and nwm30_retrospective (TEEHR's own) are refused
+  outputs:
+  - name: cng
+    type: directory
+    formats:
+    - hydrowf/ngen-cng
+    - hydrowf/teehr-timeseries
+    path: ngen-run_cng
+  cpu: 1
+  ram_mb: 2048
+  tags: [nextgen, ngiab, cng, evaluation]
+
 - kind: pipeline
   id: hydrowf/ngiab-realization-run
   version: 0.2.0
@@ -2833,6 +3027,45 @@
   ram_mb: 16384
 
 - kind: tool
+  id: hydrowf/ngiab-subset
+  version: 0.1.1                                        # 0.1.0 with its official tags
+  title: Cut a basin from the hydrofabric (NGIAB preprocessor, -s)
+  image: ghcr.io/aquaveo/ngiab-preprocess@sha256:6a39edcb49f5bac72936b56b1dc3fa158caea0c08e09ec7b73b80b6c726e4f81
+  command: [cli]
+  env:
+    HOME: '{workdir}'
+  files:
+    .ngiab/hydrofabric/v2.2/no_update: ''
+  args: [--output_root, '{workdir}', -o, '{workdir}/ngen-run', -s, -i, '{feature}', --subset_type, '{subset_type}']
+  inputs:
+  - name: feature
+    type: string
+    pattern: (gage|cat|wb)-[0-9A-Za-z]+|[0-9]+
+    description: 'gage-01646500, or a catchment: cat-5173 (wb-5173 and 5173 mean the same)'
+  - name: subset_type
+    type: enum
+    symbols: [nexus, catchment]
+    default: nexus
+  - name: hydrofabric
+    type: file
+    data: hydrowf/hydrofabric-gpkg
+    path: .ngiab/hydrofabric/v2.2/conus_nextgen.gpkg
+  - name: hydrofabric_graph
+    type: file
+    data: hydrowf/hydrofabric-graph
+    optional: true
+    path: .ngiab/hydrofabric/v2.2/conus_igraph_network.gpickle
+  outputs:
+  - name: basin
+    type: directory
+    data: hydrowf/ngen-basin
+    path: ngen-run
+  memoizable: true
+  cpu: 1
+  ram_mb: 16384
+  tags: [nextgen, ngiab, hydrofabric, preprocessing]
+
+- kind: tool
   id: hydrowf/ngiab-model-data
   version: 0.1.0
   title: Forcings and every model's files for a basin (NGIAB preprocessor, -f -r)
@@ -2901,6 +3134,77 @@
   memoizable: true
   cpu: 4
   ram_mb: 16384
+
+- kind: tool
+  id: hydrowf/ngiab-model-data
+  version: 0.1.1                                        # 0.1.0 with its official tags
+  title: Forcings and every model's files for a basin (NGIAB preprocessor, -f -r)
+  image: ghcr.io/aquaveo/ngiab-preprocess@sha256:6a39edcb49f5bac72936b56b1dc3fa158caea0c08e09ec7b73b80b6c726e4f81
+  command: [cli]
+  env:
+    HOME: '{workdir}'
+  files:
+    .ngiab/hydrofabric/v2.2/no_update: ''
+  network: true
+  # --vpu 01 only gets past the CLI's input check (it wants a feature or a VPU) and skips its upstream lookup:
+  # without -s nothing is cut, so any basin works, in any VPU
+  args:
+  - --output_root
+  - '{workdir}'
+  - --vpu
+  - '01'
+  - -o
+  - '{workdir}/ngen-run'
+  - -f
+  - -r
+  - --models
+  - '{models}'
+  - --start_date
+  - '{start_date}'
+  - --end_date
+  - '{end_date}'
+  - --source
+  - '{source}'
+  - when: nwm_gw
+    args: [--nwm_gw]
+  - --precip_max_gap
+  - '{precip_max_gap}'
+  inputs:
+  - name: basin
+    type: directory
+    data: hydrowf/ngen-basin
+    path: ngen-run
+  - name: start_date
+    type: string
+    pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?'
+    description: 2017-10-01 or 2017-10-01 06:00
+  - name: end_date
+    type: string
+    pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?'
+  - name: models
+    type: enum
+    many: true
+    symbols: [sloth, nom, cfe, casam, snow17, sac-sma, lstm, lstm_rust, dhbv2]
+    description: the models whose files to write; a realization runs any chain of them on the folder
+  - name: source
+    type: enum
+    symbols: [nwm, aorc]
+    default: nwm
+  - name: nwm_gw
+    type: boolean
+    default: false
+  - name: precip_max_gap
+    type: int
+    default: 6
+  outputs:
+  - name: ngen_run
+    type: directory
+    data: hydrowf/ngen-run
+    path: ngen-run
+  memoizable: true
+  cpu: 4
+  ram_mb: 16384
+  tags: [nextgen, ngiab, preprocessing, forcing]
 
 - kind: tool
   id: hydrowf/ngiab-run
@@ -3956,6 +4260,35 @@
   ram_mb: 1024
 
 - kind: tool
+  id: hydrowf/ngen-realization-prepare
+  version: 1.0.1                                        # 1.0.0 with its official tags
+  title: Prepare a NextGen realization for a run folder, checked against the models of the image that runs it
+  image: ghcr.io/aquaveo/ngen-realization-builder@sha256:e623bb7a2aace13c4e118f0ddab227efc261171559062b36370439e93c292550
+  command: [python3, /opt/hydrowf/prepare_realization.py]
+  args: ['{setup}', '{ngen_run}', '{workdir}/realization.json']
+  inputs:
+  - name: ngen_run
+    type: directory
+    data: hydrowf/ngen-run
+    path: ngen-run
+    description: the run folder; its config/realization.json gives the time, forcing, output_root and routing
+  - name: setup
+    type: file
+    data: hydrowf/ngen-realization-file
+    path: inputs/setup.json
+    description: the model setup (an ngen realization without time, forcing, output_root or routing; catchments may
+      have their own formulations), a saved config or the builder's file
+  outputs:
+  - name: realization
+    type: file
+    data: hydrowf/ngen-run-realization
+    path: realization.json
+  memoizable: true
+  cpu: 1
+  ram_mb: 1024
+  tags: [nextgen, realization]
+
+- kind: tool
   id: hydrowf/ngiab-run
   version: 3.0.0                                        # CIROH's image again; the realization prepared before
   title: NextGen run (NGIAB)
@@ -3979,6 +4312,32 @@
     path: ngen-run
   cpu: 4
   ram_mb: 4096
+
+- kind: tool
+  id: hydrowf/ngiab-run
+  version: 3.0.1                                        # 3.0.0 with its official tags
+  title: NextGen run (NGIAB)
+  image: awiciroh/ciroh-ngen-image@sha256:d5ee1a6c15c025f9be2f9ce140dd9cdc2e933bc30f531a41f180d45b15c8ab17
+  args: ['{ngen_run}', auto, '{cpu}', local]
+  inputs:
+  - name: ngen_run
+    type: directory
+    data: hydrowf/ngen-run
+    path: ngen-run
+  - name: realization
+    type: file
+    data: hydrowf/ngen-run-realization
+    path: ngen-run/config/realization.json             # inside ngen_run: mounted over the folder's own
+    optional: true
+    description: the realization ngen-realization-prepare wrote for this run folder; without it, the folder's own runs
+  outputs:
+  - name: ngen_run
+    type: directory
+    data: hydrowf/ngen-run
+    path: ngen-run
+  cpu: 4
+  ram_mb: 4096
+  tags: [nextgen, ngiab, simulation]
 
 - kind: pipeline
   id: hydrowf/ngen-build-realization
@@ -4407,6 +4766,33 @@
   memoizable: true
   cpu: 1
   ram_mb: 2048
+
+- kind: tool
+  id: hydrowf/ngen-realization-builder
+  version: 0.7.1                                        # 0.7.0 with its official tags
+  title: Build a NextGen model setup from a model chain (the NGIAB preprocessor's own code), with its connections
+    and catchments that run their own chain
+  image: ghcr.io/aquaveo/ngen-realization-builder@sha256:5c3a83d8ca8a038b44dc2c9b151a20933b9b8566a6a9fba690611ab920add5f0
+  command: [python3, /opt/hydrowf/build_realization.py]
+  env:
+    HOME: '{workdir}'
+  args: ['{chain}', '{workdir}/realization.json']
+  inputs:
+  - name: chain
+    type: config
+    schemas:
+    - {id: hydrowf/ngen-model-chain, version: 1.0.0}
+    - {id: hydrowf/ngen-model-chain, version: 1.4.0}
+    - {id: hydrowf/ngen-model-chain, version: 1.5.0}
+  outputs:
+  - name: realization
+    type: file
+    data: hydrowf/ngen-realization-file
+    path: realization.json
+  memoizable: true
+  cpu: 1
+  ram_mb: 2048
+  tags: [nextgen, realization]
 
 - kind: pipeline
   id: hydrowf/ngen-build-realization
