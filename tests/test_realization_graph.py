@@ -1,6 +1,6 @@
 """Realization schema 2.0.1 (hydrowf-core graph-hint.md §2.1): 2.0.0 with a graph hint whose arrows come from the
-model catalog. It takes what 2.0.0 takes, but for one case it can't help (below); its hint is checked; and the
-hint's rule (§3, the one prepare checks with) draws the starter realizations fully: every input fed by one module or the forcing."""
+model catalog. It takes what 2.0.0 takes, but for one case it can't help (below); its hint is
+checked; and the hint's rule (§3, the one prepare checks with) draws the starter realizations fully: every input fed by one module or the forcing."""
 import copy
 import json
 
