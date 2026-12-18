@@ -189,27 +189,3 @@ def test_building_a_realization_is_one_small_step_on_the_chain():
                                          f"{workdir}/realization.json"]
     assert json.loads(workflow["metadata"]["annotations"]["hydrowf/configs"]) == {
         "build-realization/chain": "hydrowf/sloth-nom-cfe-chain@0.1.0"}
-
-
-def test_a_simulation_of_several_chains_builds_and_runs_each_on_the_one_prepared_folder():
-    """ngiab-simulation 0.11.0: build-realization, run and to-cng run once per chain; run reads its branch's
-    realization as a file; each branch is named after its chain in TEEHR."""
-    chains = ["hydrowf/sloth-nom-cfe-chain@0.1.0", "hydrowf/lstm-chain@0.1.0"]
-    workflow = render(find_pipeline(ENTRIES, "hydrowf/ngiab-simulation", "0.11.0"), ENTRIES,
-                      {**INPUTS, "chains": chains}, lambda image: None, name="job-1")
-    tasks = {t["name"]: t for t in workflow["spec"]["templates"][0]["dag"]["tasks"]}
-    assert sorted(tasks) == ["build-realization-1", "build-realization-2", "models", "preprocess",
-                             "run-1", "run-2", "to-cng-1", "to-cng-2"]
-    assert "dependencies" not in tasks["build-realization-1"]          # built while the basin is prepared
-    steps = templates(workflow)
-    for n, name in ((1, "sloth-nom-cfe-chain_0-1-0"), (2, "lstm-chain_0-1-0")):
-        reads = {a["name"]: a["from"] for a in tasks[f"run-{n}"]["arguments"]["artifacts"]}
-        assert reads["realization-file"] == f"{{{{tasks.build-realization-{n}.outputs.artifacts.realization}}}}"
-        assert reads["ngen-run"] == "{{tasks.models.outputs.artifacts.ngen-run}}"
-        workdir = RUN.workdir
-        assert steps[f"step-run-{n}"]["container"]["args"][1:5] == [
-            "--write", f"{workdir}/realization.json", "--realization", f"{workdir}/inputs/realization-file.json"]
-        args = steps[f"step-to-cng-{n}"]["container"]["args"]
-        assert args[args.index("--configuration-name") + 1] == name
-    assert json.loads(workflow["metadata"]["annotations"]["hydrowf/configs"]) == {
-        "build-realization-1/chain": chains[0], "build-realization-2/chain": chains[1]}

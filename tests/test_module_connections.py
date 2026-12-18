@@ -198,8 +198,7 @@ def test_the_builder_runs_its_images_script_with_the_chain_alone():
 
 # ---- the pipelines
 
-NEW = [("hydrowf/ngen-build-realization", "0.6.0"), ("hydrowf/ngiab-simulation", "0.19.0"),
-       ("hydrowf/ngiab-simulation-on-basin", "0.8.0")]
+NEW = [("hydrowf/ngen-build-realization", "0.6.0")]       # the chain run pipelines are withdrawn
 CHAINS_USED = ["hydrowf/sloth-nom-cfe-chain@0.1.0", "hydrowf/sloth-nom-cfe-raw-rain-chain@0.3.0"]
 
 
@@ -211,25 +210,19 @@ def test_the_pipelines_build_with_0_6_0_and_run_on_3_0_0(pipeline):
         "hydrowf/ngen-model-chain@1.0.0", "hydrowf/ngen-model-chain@1.4.0"]
     [builder] = [s for s in found.steps if s.tool.id == BUILDER.id]
     assert builder.tool.version == "0.6.0" and list(builder.inputs) == ["chain"]
-    runs = {s.tool.version for s in found.steps if s.tool.id == "hydrowf/ngiab-run"}
-    assert runs == (set() if pipeline[0] == "hydrowf/ngen-build-realization" else {"3.0.0"})
+    assert not [s for s in found.steps if s.tool.id == "hydrowf/ngiab-run"]
 
 
-def test_each_branch_builds_its_chain_alone():
-    values = {"feature": "gage-01031510", "start_date": "2017-10-01", "end_date": "2017-10-08",
-              "hydrofabric": "s3://my-bucket/hf.gpkg", "chains": CHAINS_USED}
-    workflow = render(find_pipeline(ENTRIES, "hydrowf/ngiab-simulation", "0.19.0"), ENTRIES, values,
-                      lambda image: None, name="job-1")
-    steps = {t["name"]: t for t in workflow["spec"]["templates"]}
+@pytest.mark.parametrize("chain", CHAINS_USED)
+def test_the_builder_step_gets_the_chain_as_published(chain):
+    workflow = render(find_pipeline(ENTRIES, *NEW[0]), ENTRIES, {"chain": chain}, lambda image: None, name="job-1")
+    step = next(t for t in workflow["spec"]["templates"] if t["name"] == "step-build-realization")
     workdir = BUILDER.workdir
-    for n, chain in enumerate(CHAINS_USED, 1):
-        step = steps[f"step-chain-to-realization-{n}"]
-        assert step["container"]["image"] == BUILDER.image
-        assert step["container"]["args"] == [f"{workdir}/inputs/chain.json", f"{workdir}/realization.json"]
-        given = {a["name"]: json.loads(a["raw"]["data"]) for a in step["inputs"]["artifacts"] if "raw" in a}
-        assert given == {"chain": entry(*chain.split("@")).value}
-    assert json.loads(workflow["metadata"]["annotations"]["hydrowf/configs"]) == {
-        "chain-to-realization-1/chain": CHAINS_USED[0], "chain-to-realization-2/chain": CHAINS_USED[1]}
+    assert step["container"]["image"] == BUILDER.image
+    assert step["container"]["args"] == [f"{workdir}/inputs/chain.json", f"{workdir}/realization.json"]
+    given = {a["name"]: json.loads(a["raw"]["data"]) for a in step["inputs"]["artifacts"] if "raw" in a}
+    assert given == {"chain": entry(*chain.split("@")).value}
+    assert json.loads(workflow["metadata"]["annotations"]["hydrowf/configs"]) == {"build-realization/chain": chain}
 
 
 def test_the_example_chain_with_a_connection_builds(tmp_path):

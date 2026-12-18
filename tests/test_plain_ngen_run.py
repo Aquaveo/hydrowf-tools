@@ -1,11 +1,12 @@
 """CIROH's NextGen image as it is, the realization prepared in a step of its own (docs/design/plain-ngen-run.md):
-ngiab-run 3.0.0, ngen-realization-prepare 1.0.0, the new datatype, and the pipelines that wire prepare between the
-builder (or a saved config) and run, rendered for Argo. The prepare script itself: test_realization_prepare.py."""
+ngiab-run 3.0.0, ngen-realization-prepare 1.0.0, the new datatype, and the pipeline that wires prepare between
+a saved config and run, rendered for Argo (the chain run pipelines are withdrawn). The prepare script itself:
+test_realization_prepare.py."""
 import json
 
 import pytest
-from test_ngiab_split import BASIN, LSTM
-from test_realization_builder import ENTRIES, INPUTS, templates
+from test_ngiab_split import LSTM
+from test_realization_builder import ENTRIES, templates
 
 from hydrowf_core.adapters.argo import render
 from hydrowf_core.models import ENTRIES as KINDS
@@ -21,11 +22,8 @@ PLAIN = entry("hydrowf/ngiab-run", "2.1.1")                # CIROH's image, befo
 PREPARE = entry("hydrowf/ngen-realization-prepare", "1.0.0")
 BUILDER = entry("hydrowf/ngen-realization-builder", "0.6.0")
 RUN_REALIZATION = entry("hydrowf/ngen-run-realization", "1.0.0")
-CHAINS = ["hydrowf/sloth-nom-cfe-raw-rain-chain@0.3.0", "hydrowf/gage-01031510-mixed-chain@0.3.0"]
 SAVED = KINDS.validate_python([{**LSTM, "id": "alice/lstm", "type": {**LSTM["type"], "version": "2.0.0"}}])
-PIPELINES = [("hydrowf/ngiab-simulation", "0.19.0", {**INPUTS, "chains": CHAINS}),
-             ("hydrowf/ngiab-simulation-on-basin", "0.8.0", {**BASIN, "chains": CHAINS}),
-             ("hydrowf/ngiab-realization-run", "0.7.0", {"ngen_run": "s3://my-bucket/runs/r1/",
+PIPELINES = [("hydrowf/ngiab-realization-run", "0.7.0", {"ngen_run": "s3://my-bucket/runs/r1/",
                                                          "realization": "alice/lstm@0.1.0"})]
 
 
@@ -73,13 +71,7 @@ def test_prepare_runs_between_the_setup_and_cirohs_image_on_the_same_folder(id, 
     assert prepare.inputs["ngen_run"] == run.inputs["ngen_run"]                  # the folder it prepared for
     assert run.inputs["realization"].model_dump(exclude_none=True) == {
         "step": "prepare-realization", "output": "realization"}
-    builder = steps.get("chain-to-realization")
-    if builder:
-        assert builder.tool.version == BUILDER.version
-        assert prepare.inputs["setup"].model_dump(exclude_none=True) == {
-            "step": "chain-to-realization", "output": "realization"}
-    else:
-        assert prepare.inputs["setup"].model_dump(exclude_none=True) == {"input": "realization"}
+    assert prepare.inputs["setup"].model_dump(exclude_none=True) == {"input": "realization"}
 
 
 @pytest.mark.parametrize("id, version, values", PIPELINES, ids=lambda v: v if isinstance(v, str) else "")
@@ -96,7 +88,7 @@ def test_the_run_step_gets_the_folder_and_the_file_nested_in_it(id, version, val
 
 
 def test_a_saved_realization_reaches_prepare_as_its_setup_file():
-    workflow = rendered(*PIPELINES[2])
+    workflow = rendered(*PIPELINES[0])
     prepare = templates(workflow)["step-prepare-realization"]
     [setup] = [a for a in prepare["inputs"]["artifacts"] if a["name"] == "setup"]
     assert setup["path"] == f"{PREPARE.workdir}/inputs/setup.json"

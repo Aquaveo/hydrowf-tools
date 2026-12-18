@@ -149,8 +149,7 @@ def test_the_tool_runs_this_script_in_its_own_image_and_takes_every_chain_versio
     assert [s.version for s in chain.schemas] == ["1.0.0", "1.4.0"]
 
 
-NEW = [("hydrowf/ngen-build-realization", "0.6.0"), ("hydrowf/ngiab-simulation", "0.19.0"),
-       ("hydrowf/ngiab-simulation-on-basin", "0.8.0")]
+NEW = [("hydrowf/ngen-build-realization", "0.6.0")]       # the chain run pipelines are withdrawn
 
 
 @pytest.mark.parametrize("pipeline", NEW, ids=lambda p: "@".join(p))
@@ -185,11 +184,9 @@ def test_the_example_builds_its_three_chains_into_its_catchments(tmp_path):
 
 
 def test_the_example_reaches_the_builder_step_as_it_is_published():
-    values = {"basin": "s3://my-bucket/basin/", "start_date": "2017-10-01", "end_date": "2017-10-08",
-              "chains": [f"{EXAMPLE.id}@{EXAMPLE.version}"]}
-    workflow = render(find_pipeline(ENTRIES, "hydrowf/ngiab-simulation-on-basin", "0.8.0"), ENTRIES, values,
+    workflow = render(find_pipeline(ENTRIES, *NEW[0]), ENTRIES, {"chain": f"{EXAMPLE.id}@{EXAMPLE.version}"},
                       lambda image: None, name="job-1")
-    step = next(t for t in workflow["spec"]["templates"] if t["name"] == "step-chain-to-realization-1")
+    step = next(t for t in workflow["spec"]["templates"] if t["name"] == "step-build-realization")
     assert step["container"]["image"] == BUILDER.image
     chain = next(a for a in step["inputs"]["artifacts"] if a["name"] == "chain")
     assert json.loads(chain["raw"]["data"]) == EXAMPLE.value
