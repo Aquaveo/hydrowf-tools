@@ -5216,7 +5216,9 @@
 # The model catalog (hydrowf-core design graph-hint.md §2.1): the realization schema's graph hint names the config by
 # id, newest version used, so a new run image is a new catalog version, not a new schema. The value is
 # nextgen/ngen-realization-builder/catalog.py run on the models.json probe.py wrote in the builder image's build
-# (tests/fixtures/ngen-models.json is that file; tests check the two agree).
+# (tests/fixtures/ngen-models.json is that file; tests check the two agree). SLoTH's outputs are what the probe found;
+# prepare counts only the ones a realization's SLoTH model_params set, so the graph can show an input fed that
+# prepare refuses when model_params leaves its name out.
 - kind: schema
   id: hydrowf/ngen-model-catalog
   version: 1.0.0
@@ -5240,15 +5242,21 @@
           properties:
             label:
               type: string
-            inputs: &id001
+            inputs:
               type: object
               additionalProperties:
                 type: string
-            outputs: *id001
+            outputs:
+              type: object
+              additionalProperties:
+                type: string
       sources:
         type: object
         description: what isn't a model but gives names (the forcing)
-        additionalProperties: *id001
+        additionalProperties:
+          type: object
+          additionalProperties:
+            type: string
 - kind: config
   id: hydrowf/ngiab-ciroh-models-catalog
   version: 1.0.0
@@ -5455,7 +5463,9 @@
 # declared plainly ($defs formulation_params) so the hint's pointers resolve. The realization path takes it: prepare
 # 1.1.0 reads the setup as a config of 2.0.0 or 2.0.1 (a file port takes only the schema its datatype's newest version
 # names, and bumping ngen-realization-file would stop every pipeline taking 2.0.0), and the builder's output is a new
-# datatype on 2.0.1, so a built realization saved as a config gets the graph. Model chains no longer feed run
+# datatype on 2.0.1, so a built realization saved as a config gets the graph. One difference from 2.0.0 it can't avoid:
+# the hint needs every formulation's params to declare modules as a list of modules, so a formulation that isn't
+# bmi_multi yet carries a malformed modules key (ngen ignores it there; nothing writes it) is refused. Model chains no longer feed run
 # pipelines: a chain builds a realization (ngen-build-realization), which is saved and run.
 - kind: schema
   id: hydrowf/ngen-realization

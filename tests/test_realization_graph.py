@@ -1,6 +1,6 @@
 """Realization schema 2.0.1 (hydrowf-core graph-hint.md §2.1): 2.0.0 with a graph hint whose arrows come from the
-model catalog. It takes exactly what 2.0.0 takes; its hint is checked; and the hint's rule (§3, the one prepare checks
-with) draws the starter realizations fully: every input fed by one module or the forcing."""
+model catalog. It takes what 2.0.0 takes, but for one case it can't help (below); its hint is checked; and the
+hint's rule (§3, the one prepare checks with) draws the starter realizations fully: every input fed by one module or the forcing."""
 import copy
 import json
 
@@ -21,14 +21,20 @@ def at(value, pointer):
     return value
 
 
+def get(value, pointer, default):
+    try:
+        return at(value, pointer)
+    except (KeyError, IndexError, TypeError):
+        return default
+
+
 def edges(value):
     """{(group, node, input): [givers]} by design §3: an input reads its node_inputs name (else its own) from the
     one other node, or source, that gives that name (outputs renamed by their node's node_inputs too)."""
-    groups = {"": at(value, HINT["root"]), **{k: v for k, v in value.get("catchments", {}).items()}}
+    groups = {"": at(value, HINT["root"]), **get(value, HINT["groups"], {})}
     found = {}
     for label, group in groups.items():
-        nodes = [(at(n, HINT["node_name"]), at(n, HINT["node_inputs"]) if "variables_names_map" in n["params"] else {})
-                 for n in at(group, HINT["nodes"])]
+        nodes = [(at(n, HINT["node_name"]), get(n, HINT["node_inputs"], {})) for n in at(group, HINT["nodes"])]
         gives = {}
         for i, (name, names) in enumerate(nodes):
             for out in CATALOG["nodes"].get(name, {}).get("outputs", {}):
@@ -65,6 +71,26 @@ CASES = {p.stem: portable(json.loads(p.read_text())) for p in NGEN + CHAINS} | m
 @pytest.mark.parametrize("value", CASES.values(), ids=CASES.keys())
 def test_2_0_1_takes_and_refuses_what_2_0_0_does(value):
     assert config_problems(value, SCHEMAS["2.0.1"]) == config_problems(value, SCHEMAS["2.0.0"])
+
+
+def test_the_one_difference_modules_on_a_formulation_that_isn_t_bmi_multi():
+    # The hint's nodes pointer needs formulation params to declare modules as an array of modules for every
+    # formulation; 2.0.0 checks modules only under bmi_multi. ngen ignores modules elsewhere and nothing writes it.
+    base = portable(json.loads((FIXTURES / "chains" / "sloth-nom-cfe.json").read_text()))
+    single = {**base, "global": {**base["global"], "formulations": [
+        copy.deepcopy(base["global"]["formulations"][0]["params"]["modules"][2])]}}
+    single["global"]["formulations"][0]["params"]["modules"] = "x"
+    assert config_problems(single, SCHEMAS["2.0.0"]) == []
+    assert config_problems(single, SCHEMAS["2.0.1"]) != []
+
+
+def test_each_catchment_with_its_own_modules_is_drawn_on_its_own():
+    value = copy.deepcopy(next(e for e in ENTRIES if e.id == "hydrowf/sloth-nom-cfe-realization"
+                               and e.version == "0.3.0").value)
+    value["catchments"] = {"cat-7": copy.deepcopy(value["global"])}
+    found = edges(value)
+    assert found[("cat-7", "CFE", "ice_fraction_schaake")] == ["SLOTH"]
+    assert {k[1:] for k in found if k[0] == "cat-7"} == {k[1:] for k in found if k[0] == ""}
 
 
 def test_the_hint_is_checked_when_the_schema_is_published():
