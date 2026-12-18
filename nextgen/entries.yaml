@@ -4988,3 +4988,227 @@
       models: [snow17, nom, sac-sma]
     - catchments: [cat-2657]
       models: [lstm]
+
+# The realization approach, next to the model-chain one (ngiab-simulation 0.20.0): the same steps, but the user picks
+# whole realizations (every module and parameter, editable in the config view) instead of chains the builder expands.
+# The 0.2.0 starters are builder 0.7.1's output for sloth-nom-cfe-chain and lstm-chain, to copy and edit.
+- kind: config
+  id: hydrowf/sloth-nom-cfe-realization
+  version: 0.2.0
+  title: 'SLoTH, NOAH-OWP, CFE: the whole realization, every parameter editable'
+  type:
+    id: hydrowf/ngen-realization
+    version: 2.0.0
+  tags:
+  - nextgen
+  - realization
+  value:
+    global:
+      formulations:
+      - name: bmi_multi
+        params:
+          name: bmi_multi
+          model_type_name: bmi_multi
+          main_output_variable: Q_OUT
+          forcing_file: ''
+          init_config: ''
+          allow_exceed_end_time: true
+          modules:
+          - name: bmi_c++
+            params:
+              name: bmi_c++
+              model_type_name: SLOTH
+              main_output_variable: z
+              init_config: /dev/null
+              allow_exceed_end_time: true
+              fixed_time_step: false
+              uses_forcing_file: false
+              model_params:
+                sloth_ice_fraction_schaake(1,double,m,node): 0.0
+                sloth_ice_fraction_xinanjiang(1,double,1,node): 0.0
+                sloth_soil_moisture_profile(1,double,1,node): 0.0
+              library_file: /dmod/shared_libs/libslothmodel.so
+              registration_function: none
+          - name: bmi_fortran
+            params:
+              name: bmi_fortran
+              model_type_name: NoahOWP
+              library_file: /dmod/shared_libs/libsurfacebmi.so
+              forcing_file: ''
+              init_config: ./config/cat_config/NOAH-OWP-M/{{id}}.input
+              allow_exceed_end_time: true
+              main_output_variable: QINSUR
+              variables_names_map:
+                PRCPNONC: precip_rate
+                Q2: SPFH_2maboveground
+                SFCTMP: TMP_2maboveground
+                UU: UGRD_10maboveground
+                VV: VGRD_10maboveground
+                LWDN: DLWRF_surface
+                SOLDN: DSWRF_surface
+                SFCPRS: PRES_surface
+              uses_forcing_file: false
+          - name: bmi_c
+            params:
+              name: bmi_c
+              model_type_name: CFE
+              main_output_variable: Q_OUT
+              init_config: ./config/cat_config/CFE/{{id}}.ini
+              allow_exceed_end_time: true
+              fixed_time_step: false
+              uses_forcing_file: false
+              registration_function: register_bmi_cfe
+              variables_names_map:
+                atmosphere_water__liquid_equivalent_precipitation_rate: QINSUR
+                water_potential_evaporation_flux: EVAPOTRANS
+                ice_fraction_schaake: sloth_ice_fraction_schaake
+                ice_fraction_xinanjiang: sloth_ice_fraction_xinanjiang
+                soil_moisture_profile: sloth_soil_moisture_profile
+              library_file: /dmod/shared_libs/libcfebmi.so.1.0.0
+          uses_forcing_file: false
+- kind: config
+  id: hydrowf/lstm-realization
+  version: 0.2.0
+  title: 'LSTM: the whole realization, every parameter editable'
+  type:
+    id: hydrowf/ngen-realization
+    version: 2.0.0
+  tags:
+  - nextgen
+  - realization
+  value:
+    global:
+      formulations:
+      - name: bmi_multi
+        params:
+          name: bmi_multi
+          model_type_name: bmi_multi
+          main_output_variable: land_surface_water__runoff_depth
+          forcing_file: ''
+          init_config: ''
+          allow_exceed_end_time: true
+          modules:
+          - name: bmi_python
+            params:
+              name: bmi_python
+              python_type: lstm.bmi_lstm.bmi_LSTM
+              model_type_name: bmi_lstm
+              init_config: ./config/cat_config/lstm/{{id}}.yml
+              allow_exceed_end_time: true
+              main_output_variable: land_surface_water__runoff_depth
+              uses_forcing_file: false
+          uses_forcing_file: false
+- kind: pipeline
+  id: hydrowf/ngiab-simulation-realization
+  version: 0.1.0
+  title: Cut the basin, prepare its data, run NextGen with each chosen realization, convert each to cloud-native files
+  inputs:
+  - name: feature
+    type: string
+  - name: start_date
+    type: string
+  - name: end_date
+    type: string
+  - name: hydrofabric
+    type: file
+    data: hydrowf/hydrofabric-gpkg
+  - name: hydrofabric_graph
+    type: file
+    data: hydrowf/hydrofabric-graph
+    optional: true
+    description: without it, the preprocessor builds the graph from the gpkg
+  - name: realizations
+    type: config
+    many: true
+    schemas:
+    - id: hydrowf/ngen-realization
+      version: 2.0.0
+    description: 'the realizations (whole model setups, any parameter edited): each runs on the same prepared folder, as its
+      own branch'
+  - name: configuration_name
+    type: string
+    default_from: realizations
+    description: the name its results carry in TEEHR; left empty, each branch is named after its realization (with several,
+      leave it empty)
+  steps:
+  - name: subset
+    tool:
+      id: hydrowf/ngiab-subset
+      version: 0.1.1
+    inputs:
+      feature:
+        input: feature
+      hydrofabric:
+        input: hydrofabric
+      hydrofabric_graph:
+        input: hydrofabric_graph
+  - name: prepare-model-data
+    tool:
+      id: hydrowf/ngiab-model-data
+      version: 0.1.1
+    inputs:
+      basin:
+        step: subset
+        output: basin
+      start_date:
+        input: start_date
+      end_date:
+        input: end_date
+      models:
+        value:
+        - sloth
+        - nom
+        - cfe
+        - casam
+        - snow17
+        - sac-sma
+        - lstm
+        - lstm_rust
+        - dhbv2
+  - name: prepare-realization
+    tool:
+      id: hydrowf/ngen-realization-prepare
+      version: 1.0.1
+    for_each: realizations
+    inputs:
+      ngen_run:
+        step: prepare-model-data
+        output: ngen_run
+      setup:
+        input: realizations
+  - name: run
+    tool:
+      id: hydrowf/ngiab-run
+      version: 3.0.1
+    inputs:
+      ngen_run:
+        step: prepare-model-data
+        output: ngen_run
+      realization:
+        step: prepare-realization
+        output: realization
+  - name: convert
+    tool:
+      id: hydrowf/ngiab-to-cng
+      version: 0.7.1
+    inputs:
+      ngen_run:
+        step: run
+        output: ngen_run
+      configuration_name:
+        input: configuration_name
+  outputs:
+    basin:
+      step: subset
+      output: basin
+    run:
+      step: run
+      output: ngen_run
+    cng:
+      step: convert
+      output: cng
+  tags:
+  - nextgen
+  - ngiab
+  - simulation
+  - realization
