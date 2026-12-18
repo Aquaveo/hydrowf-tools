@@ -5450,3 +5450,741 @@
         land_surface_radiation~incoming~shortwave__energy_flux: ''
         land_surface_wind__x_component_of_velocity: ''
         land_surface_wind__y_component_of_velocity: ''
+
+# Realization schema 2.0.1 (hydrowf-core graph-hint.md §2.1): 2.0.0 with the graph hint, its formulation's params
+# declared plainly ($defs formulation_params) so the hint's pointers resolve. The realization path takes it: prepare
+# 1.1.0 reads the setup as a config of 2.0.0 or 2.0.1 (a file port takes only the schema its datatype's newest version
+# names, and bumping ngen-realization-file would stop every pipeline taking 2.0.0), and the builder's output is a new
+# datatype on 2.0.1, so a built realization saved as a config gets the graph. Model chains no longer feed run
+# pipelines: a chain builds a realization (ngen-build-realization), which is saved and run.
+- kind: schema
+  id: hydrowf/ngen-realization
+  version: 2.0.1
+  title: 'NextGen realization (portable: no per-run keys; catchments may have their own formulations); its modules'' connections
+    drawn from the model catalog'
+  json_schema:
+    $schema: https://json-schema.org/draft/2020-12/schema
+    title: 'NextGen realization (portable: no per-run keys; catchments may have their own formulations)'
+    description: 'ngen''s realization file without time, global.forcing, output_root and routing: ngiab-run adds them for the
+      run folder it gets. A config with catchments is tied to the basin those catchments are in.'
+    type: object
+    required:
+    - global
+    properties:
+      global:
+        type: object
+        required:
+        - formulations
+        properties:
+          formulations:
+            type: array
+            minItems: 1
+            items:
+              $ref: '#/$defs/formulation'
+          forcing:
+            const: 'leave it out: ngiab-run takes it from the run folder'
+            not:
+              const: 'leave it out: ngiab-run takes it from the run folder'
+        additionalProperties: false
+      time:
+        const: 'leave it out: ngiab-run takes it from the run folder'
+        not:
+          const: 'leave it out: ngiab-run takes it from the run folder'
+      output_root:
+        const: 'leave it out: ngiab-run takes it from the run folder'
+        not:
+          const: 'leave it out: ngiab-run takes it from the run folder'
+      routing:
+        const: 'leave it out: ngiab-run takes it from the run folder'
+        not:
+          const: 'leave it out: ngiab-run takes it from the run folder'
+      catchments:
+        type: object
+        maxProperties: 500
+        propertyNames:
+          pattern: ^cat-[0-9]{1,10}$
+        additionalProperties:
+          type: object
+          required:
+          - formulations
+          properties:
+            formulations:
+              type: array
+              minItems: 1
+              items:
+                $ref: '#/$defs/formulation'
+            forcing:
+              const: 'leave it out: ngiab-run takes the forcing from the run folder'
+              not:
+                const: 'leave it out: ngiab-run takes the forcing from the run folder'
+          additionalProperties: false
+    additionalProperties: false
+    $defs:
+      formulation:
+        type: object
+        required:
+        - name
+        - params
+        properties:
+          name:
+            enum:
+            - bmi_multi
+            - bmi_c
+            - bmi_c++
+            - bmi_fortran
+            - bmi_python
+          params:
+            $ref: '#/$defs/formulation_params'
+        allOf:
+        - if:
+            properties:
+              name:
+                enum:
+                - bmi_c
+                - bmi_c++
+                - bmi_fortran
+          then:
+            properties:
+              params:
+                required:
+                - library_file
+        - if:
+            properties:
+              name:
+                const: bmi_python
+          then:
+            properties:
+              params:
+                required:
+                - python_type
+        - if:
+            properties:
+              name:
+                const: bmi_multi
+          then:
+            properties:
+              params:
+                required:
+                - modules
+      module:
+        $ref: '#/$defs/component'
+        properties:
+          name:
+            enum:
+            - bmi_c
+            - bmi_c++
+            - bmi_fortran
+            - bmi_python
+      component:
+        type: object
+        required:
+        - name
+        - params
+        properties:
+          params:
+            $ref: '#/$defs/params'
+        allOf:
+        - if:
+            properties:
+              name:
+                enum:
+                - bmi_c
+                - bmi_c++
+                - bmi_fortran
+          then:
+            properties:
+              params:
+                required:
+                - library_file
+        - if:
+            properties:
+              name:
+                const: bmi_python
+          then:
+            properties:
+              params:
+                required:
+                - python_type
+      params:
+        type: object
+        required:
+        - model_type_name
+        - main_output_variable
+        - init_config
+        properties:
+          model_type_name:
+            type: string
+            minLength: 1
+          main_output_variable:
+            type: string
+            minLength: 1
+          init_config:
+            type: string
+          library_file:
+            type: string
+            minLength: 1
+          python_type:
+            type: string
+            minLength: 1
+          registration_function:
+            type: string
+          allow_exceed_end_time:
+            type: boolean
+          fixed_time_step:
+            type: boolean
+          uses_forcing_file:
+            const: false
+          forcing_file:
+            const: ''
+          variables_names_map:
+            type: object
+            additionalProperties:
+              type: string
+          model_params:
+            type: object
+      formulation_params:
+        type: object
+        required:
+        - model_type_name
+        - main_output_variable
+        - init_config
+        properties:
+          model_type_name:
+            type: string
+            minLength: 1
+          main_output_variable:
+            type: string
+            minLength: 1
+          init_config:
+            type: string
+          library_file:
+            type: string
+            minLength: 1
+          python_type:
+            type: string
+            minLength: 1
+          registration_function:
+            type: string
+          allow_exceed_end_time:
+            type: boolean
+          fixed_time_step:
+            type: boolean
+          uses_forcing_file:
+            const: false
+          forcing_file:
+            const: ''
+          variables_names_map:
+            type: object
+            additionalProperties:
+              type: string
+          model_params:
+            type: object
+          modules:
+            type: array
+            minItems: 1
+            items:
+              $ref: '#/$defs/module'
+    x-hydrowf-graph:
+      root: /global
+      nodes: /formulations/0/params/modules
+      node_name: /params/model_type_name
+      node_inputs: /params/variables_names_map
+      catalog: hydrowf/ngiab-ciroh-models-catalog
+      sources:
+      - forcing
+      groups: /catchments
+  tags:
+  - nextgen
+  - realization
+- kind: datatype
+  id: hydrowf/ngen-realization-setup
+  version: 1.0.0
+  title: NextGen model setup (a realization without per-run keys, one JSON file), as schema 2.0.1
+  storage:
+    driver: stac
+    format: other
+  pattern: .+\.json
+  config_schema:
+    id: hydrowf/ngen-realization
+    version: 2.0.1
+- kind: tool
+  id: hydrowf/ngen-realization-prepare
+  version: 1.1.0
+  title: Prepare a NextGen realization for a run folder, checked against the models of the image that runs it
+  image: ghcr.io/aquaveo/ngen-realization-builder@sha256:e623bb7a2aace13c4e118f0ddab227efc261171559062b36370439e93c292550
+  command:
+  - python3
+  - /opt/hydrowf/prepare_realization.py
+  args:
+  - '{setup}'
+  - '{ngen_run}'
+  - '{workdir}/realization.json'
+  inputs:
+  - name: ngen_run
+    type: directory
+    data: hydrowf/ngen-run
+    path: ngen-run
+    description: the run folder; its config/realization.json gives the time, forcing, output_root and routing
+  - name: setup
+    type: config
+    schemas:
+    - id: hydrowf/ngen-realization
+      version: 2.0.0
+    - id: hydrowf/ngen-realization
+      version: 2.0.1
+    description: the model setup (an ngen realization without time, forcing, output_root or routing; catchments may have their
+      own formulations)
+  outputs:
+  - name: realization
+    type: file
+    data: hydrowf/ngen-run-realization
+    path: realization.json
+  memoizable: true
+  cpu: 1
+  ram_mb: 1024
+  tags:
+  - nextgen
+  - realization
+- kind: tool
+  id: hydrowf/ngen-realization-builder
+  version: 0.8.0
+  title: Build a NextGen model setup from a model chain (the NGIAB preprocessor's own code), with its connections and catchments
+    that run their own chain
+  image: ghcr.io/aquaveo/ngen-realization-builder@sha256:5c3a83d8ca8a038b44dc2c9b151a20933b9b8566a6a9fba690611ab920add5f0
+  command:
+  - python3
+  - /opt/hydrowf/build_realization.py
+  env:
+    HOME: '{workdir}'
+  args:
+  - '{chain}'
+  - '{workdir}/realization.json'
+  inputs:
+  - name: chain
+    type: config
+    schemas:
+    - id: hydrowf/ngen-model-chain
+      version: 1.0.0
+    - id: hydrowf/ngen-model-chain
+      version: 1.4.0
+    - id: hydrowf/ngen-model-chain
+      version: 1.5.0
+  outputs:
+  - name: realization
+    type: file
+    data: hydrowf/ngen-realization-setup
+    path: realization.json
+  memoizable: true
+  cpu: 1
+  ram_mb: 2048
+  tags:
+  - nextgen
+  - realization
+- kind: pipeline
+  id: hydrowf/ngen-build-realization
+  version: 0.8.0
+  title: 'Build a NextGen realization from a model chain, to save as a config (schema 2.0.1: its connections drawn)'
+  inputs:
+  - name: chain
+    type: config
+    schemas:
+    - id: hydrowf/ngen-model-chain
+      version: 1.0.0
+    - id: hydrowf/ngen-model-chain
+      version: 1.4.0
+    - id: hydrowf/ngen-model-chain
+      version: 1.5.0
+  steps:
+  - name: build-realization
+    tool:
+      id: hydrowf/ngen-realization-builder
+      version: 0.8.0
+    inputs:
+      chain:
+        input: chain
+  outputs:
+    realization:
+      step: build-realization
+      output: realization
+  tags:
+  - nextgen
+  - realization
+- kind: pipeline
+  id: hydrowf/ngiab-simulation-realization
+  version: 0.2.0
+  title: Cut the basin, prepare its data, run NextGen with each chosen realization, convert each to cloud-native files
+  inputs:
+  - name: feature
+    type: string
+  - name: start_date
+    type: string
+  - name: end_date
+    type: string
+  - name: hydrofabric
+    type: file
+    data: hydrowf/hydrofabric-gpkg
+  - name: hydrofabric_graph
+    type: file
+    data: hydrowf/hydrofabric-graph
+    optional: true
+    description: without it, the preprocessor builds the graph from the gpkg
+  - name: realizations
+    type: config
+    many: true
+    schemas:
+    - id: hydrowf/ngen-realization
+      version: 2.0.0
+    - id: hydrowf/ngen-realization
+      version: 2.0.1
+    description: 'the realizations (whole model setups, any parameter edited): each runs on the same prepared folder, as its
+      own branch'
+  - name: configuration_name
+    type: string
+    default_from: realizations
+    description: the name its results carry in TEEHR; left empty, each branch is named after its realization (with several,
+      leave it empty)
+  steps:
+  - name: subset
+    tool:
+      id: hydrowf/ngiab-subset
+      version: 0.1.1
+    inputs:
+      feature:
+        input: feature
+      hydrofabric:
+        input: hydrofabric
+      hydrofabric_graph:
+        input: hydrofabric_graph
+  - name: prepare-model-data
+    tool:
+      id: hydrowf/ngiab-model-data
+      version: 0.1.1
+    inputs:
+      basin:
+        step: subset
+        output: basin
+      start_date:
+        input: start_date
+      end_date:
+        input: end_date
+      models:
+        value:
+        - sloth
+        - nom
+        - cfe
+        - casam
+        - snow17
+        - sac-sma
+        - lstm
+        - lstm_rust
+        - dhbv2
+  - name: prepare-realization
+    tool:
+      id: hydrowf/ngen-realization-prepare
+      version: 1.1.0
+    for_each: realizations
+    inputs:
+      ngen_run:
+        step: prepare-model-data
+        output: ngen_run
+      setup:
+        input: realizations
+  - name: run
+    tool:
+      id: hydrowf/ngiab-run
+      version: 3.0.1
+    inputs:
+      ngen_run:
+        step: prepare-model-data
+        output: ngen_run
+      realization:
+        step: prepare-realization
+        output: realization
+  - name: convert
+    tool:
+      id: hydrowf/ngiab-to-cng
+      version: 0.7.1
+    inputs:
+      ngen_run:
+        step: run
+        output: ngen_run
+      configuration_name:
+        input: configuration_name
+  outputs:
+    basin:
+      step: subset
+      output: basin
+    run:
+      step: run
+      output: ngen_run
+    cng:
+      step: convert
+      output: cng
+  tags:
+  - nextgen
+  - ngiab
+  - simulation
+  - realization
+- kind: pipeline
+  id: hydrowf/ngiab-realization-run
+  version: 0.8.0
+  title: Run NextGen on a saved run folder with a realization config, convert to cloud-native files
+  inputs:
+  - name: ngen_run
+    type: directory
+    data: hydrowf/ngen-run
+    description: 'a preprocessed run folder: its forcings, catchment files and dates are used as they are'
+  - name: realization
+    type: config
+    schemas:
+    - id: hydrowf/ngen-realization
+      version: 2.0.0
+    - id: hydrowf/ngen-realization
+      version: 2.0.1
+    description: the model setup; its init_config files must be in the run folder
+  - name: configuration_name
+    type: string
+    default: ngiab
+  steps:
+  - name: prepare-realization
+    tool:
+      id: hydrowf/ngen-realization-prepare
+      version: 1.1.0
+    inputs:
+      ngen_run:
+        input: ngen_run
+      setup:
+        input: realization
+  - name: run
+    tool:
+      id: hydrowf/ngiab-run
+      version: 3.0.1
+    inputs:
+      ngen_run:
+        input: ngen_run
+      realization:
+        step: prepare-realization
+        output: realization
+  - name: convert
+    tool:
+      id: hydrowf/ngiab-to-cng
+      version: 0.7.1
+    inputs:
+      ngen_run:
+        step: run
+        output: ngen_run
+      configuration_name:
+        input: configuration_name
+  outputs:
+    run:
+      step: run
+      output: ngen_run
+    cng:
+      step: convert
+      output: cng
+  tags:
+  - nextgen
+  - ngiab
+  - simulation
+  - realization
+- kind: pipeline
+  id: hydrowf/ngiab-simulation-on-basin-realization
+  version: 0.1.0
+  title: Prepare a saved basin's data, run NextGen with each chosen realization, convert each to cloud-native files
+  inputs:
+  - name: basin
+    type: directory
+    data: hydrowf/ngen-basin
+    description: a basin cut earlier (ngiab-simulation's `basin`, kept and published), or one edited by hand
+  - name: start_date
+    type: string
+  - name: end_date
+    type: string
+  - name: realizations
+    type: config
+    many: true
+    schemas:
+    - id: hydrowf/ngen-realization
+      version: 2.0.0
+    - id: hydrowf/ngen-realization
+      version: 2.0.1
+    description: 'the realizations (whole model setups, any parameter edited): each runs on the same prepared folder, as its
+      own branch'
+  - name: configuration_name
+    type: string
+    default_from: realizations
+    description: the name its results carry in TEEHR; left empty, each branch is named after its realization (with several,
+      leave it empty)
+  steps:
+  - name: prepare-model-data
+    tool:
+      id: hydrowf/ngiab-model-data
+      version: 0.1.1
+    inputs:
+      basin:
+        input: basin
+      start_date:
+        input: start_date
+      end_date:
+        input: end_date
+      models:
+        value:
+        - sloth
+        - nom
+        - cfe
+        - casam
+        - snow17
+        - sac-sma
+        - lstm
+        - lstm_rust
+        - dhbv2
+  - name: prepare-realization
+    tool:
+      id: hydrowf/ngen-realization-prepare
+      version: 1.1.0
+    for_each: realizations
+    inputs:
+      ngen_run:
+        step: prepare-model-data
+        output: ngen_run
+      setup:
+        input: realizations
+  - name: run
+    tool:
+      id: hydrowf/ngiab-run
+      version: 3.0.1
+    inputs:
+      ngen_run:
+        step: prepare-model-data
+        output: ngen_run
+      realization:
+        step: prepare-realization
+        output: realization
+  - name: convert
+    tool:
+      id: hydrowf/ngiab-to-cng
+      version: 0.7.1
+    inputs:
+      ngen_run:
+        step: run
+        output: ngen_run
+      configuration_name:
+        input: configuration_name
+  outputs:
+    run:
+      step: run
+      output: ngen_run
+    cng:
+      step: convert
+      output: cng
+  tags:
+  - nextgen
+  - ngiab
+  - simulation
+  - realization
+- kind: config
+  id: hydrowf/sloth-nom-cfe-realization
+  version: 0.3.0
+  title: 'SLoTH, NOAH-OWP, CFE: the whole realization, every parameter editable'
+  type:
+    id: hydrowf/ngen-realization
+    version: 2.0.1
+  tags:
+  - nextgen
+  - realization
+  value:
+    global:
+      formulations:
+      - name: bmi_multi
+        params:
+          name: bmi_multi
+          model_type_name: bmi_multi
+          main_output_variable: Q_OUT
+          forcing_file: ''
+          init_config: ''
+          allow_exceed_end_time: true
+          modules:
+          - name: bmi_c++
+            params:
+              name: bmi_c++
+              model_type_name: SLOTH
+              main_output_variable: z
+              init_config: /dev/null
+              allow_exceed_end_time: true
+              fixed_time_step: false
+              uses_forcing_file: false
+              model_params:
+                sloth_ice_fraction_schaake(1,double,m,node): 0.0
+                sloth_ice_fraction_xinanjiang(1,double,1,node): 0.0
+                sloth_soil_moisture_profile(1,double,1,node): 0.0
+              library_file: /dmod/shared_libs/libslothmodel.so
+              registration_function: none
+          - name: bmi_fortran
+            params:
+              name: bmi_fortran
+              model_type_name: NoahOWP
+              library_file: /dmod/shared_libs/libsurfacebmi.so
+              forcing_file: ''
+              init_config: ./config/cat_config/NOAH-OWP-M/{{id}}.input
+              allow_exceed_end_time: true
+              main_output_variable: QINSUR
+              variables_names_map:
+                PRCPNONC: precip_rate
+                Q2: SPFH_2maboveground
+                SFCTMP: TMP_2maboveground
+                UU: UGRD_10maboveground
+                VV: VGRD_10maboveground
+                LWDN: DLWRF_surface
+                SOLDN: DSWRF_surface
+                SFCPRS: PRES_surface
+              uses_forcing_file: false
+          - name: bmi_c
+            params:
+              name: bmi_c
+              model_type_name: CFE
+              main_output_variable: Q_OUT
+              init_config: ./config/cat_config/CFE/{{id}}.ini
+              allow_exceed_end_time: true
+              fixed_time_step: false
+              uses_forcing_file: false
+              registration_function: register_bmi_cfe
+              variables_names_map:
+                atmosphere_water__liquid_equivalent_precipitation_rate: QINSUR
+                water_potential_evaporation_flux: EVAPOTRANS
+                ice_fraction_schaake: sloth_ice_fraction_schaake
+                ice_fraction_xinanjiang: sloth_ice_fraction_xinanjiang
+                soil_moisture_profile: sloth_soil_moisture_profile
+              library_file: /dmod/shared_libs/libcfebmi.so.1.0.0
+          uses_forcing_file: false
+- kind: config
+  id: hydrowf/lstm-realization
+  version: 0.3.0
+  title: 'LSTM: the whole realization, every parameter editable'
+  type:
+    id: hydrowf/ngen-realization
+    version: 2.0.1
+  tags:
+  - nextgen
+  - realization
+  value:
+    global:
+      formulations:
+      - name: bmi_multi
+        params:
+          name: bmi_multi
+          model_type_name: bmi_multi
+          main_output_variable: land_surface_water__runoff_depth
+          forcing_file: ''
+          init_config: ''
+          allow_exceed_end_time: true
+          modules:
+          - name: bmi_python
+            params:
+              name: bmi_python
+              python_type: lstm.bmi_lstm.bmi_LSTM
+              model_type_name: bmi_lstm
+              init_config: ./config/cat_config/lstm/{{id}}.yml
+              allow_exceed_end_time: true
+              main_output_variable: land_surface_water__runoff_depth
+              uses_forcing_file: false
+          uses_forcing_file: false
