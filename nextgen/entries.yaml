@@ -5218,10 +5218,11 @@
 # nextgen/ngen-realization-builder/catalog.py run on the models.json probe.py wrote in the builder image's build
 # (tests/fixtures/ngen-models.json is that file; tests check the two agree). SLoTH's outputs are what the probe found;
 # prepare counts only the ones a realization's SLoTH model_params set, so the graph can show an input fed that
-# prepare refuses when model_params leaves its name out.
+# prepare refuses when model_params leaves its name out. The schema is 2.0.0: 1.0.0 was an earlier catalog of another
+# shape, seeded from #24 to #30 and withdrawn, and a registry never reuses a version.
 - kind: schema
   id: hydrowf/ngen-model-catalog
-  version: 1.0.0
+  version: 2.0.0
   title: What the models of a NextGen image take and give (a catalog the realization graph is drawn from)
   tags:
   - nextgen
@@ -5263,7 +5264,7 @@
   title: 'The models of CIROH''s NGIAB run image (the one ngiab-run 3.0.x runs): what each takes and gives'
   type:
     id: hydrowf/ngen-model-catalog
-    version: 1.0.0
+    version: 2.0.0
   tags:
   - nextgen
   - ngiab
