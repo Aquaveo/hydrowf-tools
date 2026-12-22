@@ -16,6 +16,7 @@ studio) knows no model: everything model-specific lives here (hydrowf-core desig
 | `tests/` | tests of the seed and of the scripts its tools run (`uv run --python 3.12 pytest`) |
 | `hints/` | the `hydrowf:` hint vocabulary and the supported CWL subset |
 | `docs/design/` | designs of the tools here (e.g. [TEEHR evaluation](docs/design/teehr-evaluation.md)) |
+| `docs/` | guides for users of the tools, e.g. [Run your own NextGen model](docs/run-your-own-model.md) |
 
 ## The dev seed
 
