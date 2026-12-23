@@ -64,7 +64,8 @@ Paths start at the run folder, where the run mounts your folder as `extern/`:
 ```
 
 Give your model a `model_type_name` none of CIROH's models use (not `CFE`, `NoahOWP`, `SLOTH`, ...): the prepare
-step checks a model with one of their names against CIROH's model of that name.
+step of the earlier pipeline versions (before 0.4.0 / 0.3.0 / 0.10.0) checks a model with one of their names against
+CIROH's model of that name.
 
 Your model can be a module of a `bmi_multi` chain with CIROH's models. Its inputs connect by name, as any module's do:
 to a forcing variable or an earlier module's output, through `variables_names_map`.

@@ -3691,8 +3691,8 @@
 # (docs/design/plain-ngen-run.md). ngen-realization-prepare merges the model setup with the run folder's time,
 # forcing, output_root and routing and runs every check (what ngiab-run 2.8.0's wrapper did); ngiab-run 3.0.0 is
 # CIROH's image again and gets the result as a file mounted over the run folder's config/realization.json. Chains
-# name their connections with four fields. The image digest in the probe stage of nextgen/ngen-realization-builder/
-# Dockerfile and ngiab-run 3.0.0's must match (a test checks).
+# name their connections with four fields. (Prepare up to 1.2.0 also checked connections against models.json, probed
+# in a stage FROM ngiab-run 3.0.0's image; 1.3.0 has neither, and leaves connections to ngen.)
 
 - kind: schema
   id: hydrowf/ngen-model-chain

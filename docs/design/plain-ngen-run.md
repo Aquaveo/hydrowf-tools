@@ -1,6 +1,7 @@
 # Run CIROH's NextGen image as it is; check realizations in our own tools
 
-Status: approved 2026-12-16; done 2026-12-17 (§8). Replaces [run-time-connection-check.md](run-time-connection-check.md) §2 (the checks in
+Status: approved 2026-12-16; done 2026-12-17 (§8). Since 2026-12-22 (prepare 1.3.0, builder 0.9.0) there is no
+`models.json` and no probe stage: prepare checks the files and catchments a realization names, ngen the connections. Replaces [run-time-connection-check.md](run-time-connection-check.md) §2 (the checks in
 ngiab-run's wrapper) and changes how chains name their connections ([module-connections.md](module-connections.md)).
 
 ## 1. Summary

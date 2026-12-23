@@ -112,13 +112,15 @@ def test_a_hidden_realization_file_counts_as_helloNGEN_sh_would_see_it(run_folde
 
 
 PREPARE = "hydrowf/ngen-realization-prepare"
-ON_1_3_0 = [("hydrowf/ngiab-simulation-realization", "0.3.0", "0.4.0"), ("hydrowf/ngiab-realization-run", "0.9.0", "0.10.0"),
+ON_1_3_0 = [("hydrowf/ngiab-simulation-realization", "0.3.0", "0.4.0"),
+            ("hydrowf/ngiab-realization-run", "0.9.0", "0.10.0"),
             ("hydrowf/ngiab-simulation-on-basin-realization", "0.2.0", "0.3.0")]
 
 
 def test_prepare_1_3_0_is_1_2_0_on_the_builder_image_without_models_json():
     old, new = entry(PREPARE, "1.2.0"), entry(PREPARE, "1.3.0")
-    assert new.model_dump(exclude={"version", "image", "title"}) == old.model_dump(exclude={"version", "image", "title"})
+    changed = {"version", "image", "title"}
+    assert new.model_dump(exclude=changed) == old.model_dump(exclude=changed)
     assert new.image.startswith("ghcr.io/aquaveo/ngen-realization-builder@sha256:") and new.image != old.image
 
 
