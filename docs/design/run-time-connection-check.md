@@ -1,6 +1,7 @@
 # Checking module connections where ngen runs
 
-Status: accepted (2026-12-16). Replaces the model catalog config as the way connections are checked
+Status: withdrawn (2026-12-22): prepare 1.3.0 has no `models.json` and checks no connections; ngen checks them as it
+starts, and the two mistakes §1 lists it runs through are left to the run's log. Was: accepted (2026-12-16). Replaces the model catalog config as the way connections are checked
 (module-connections.md §3, per-catchment-chains.md §3.2).
 
 ## 1. Problem
