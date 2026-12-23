@@ -13,7 +13,8 @@ EXTERN = "hydrowf/ngen-extern"
 TOOLS = [(entry("hydrowf/ngen-realization-prepare", "1.1.0"), entry("hydrowf/ngen-realization-prepare", "1.2.0")),
          (entry("hydrowf/ngiab-run", "3.0.1"), entry("hydrowf/ngiab-run", "3.1.0"))]
 NEW = {(new.id, new.version) for _, new in TOOLS}
-USERS = [p for p in ENTRIES if isinstance(p, Pipeline) and any(s.tool.key() in NEW for s in p.steps)]
+USERS = [p for p in ENTRIES if isinstance(p, Pipeline)                  # on prepare 1.2.0 (1.3.0: test_realization_prepare)
+         and any(s.tool.key() == (TOOLS[0][1].id, TOOLS[0][1].version) for s in p.steps)]
 OLD = {id: find_pipeline(ENTRIES, id, version) for id, version in (
     ("hydrowf/ngiab-simulation-realization", "0.2.0"), ("hydrowf/ngiab-realization-run", "0.8.0"),
     ("hydrowf/ngiab-simulation-on-basin-realization", "0.1.0"))}

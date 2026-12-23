@@ -8,8 +8,9 @@ import sys
 
 import pytest
 
-from seed import ROOT
+from seed import ROOT, find_pipeline
 from test_ngen_realization import CFE, FOLDER_KEYS, FORCING, ENTRIES, run_folder, setup  # noqa: F401
+from test_plain_ngen_run import entry
 
 TOOL = ROOT / "nextgen" / "ngen-realization-builder"
 
@@ -108,3 +109,24 @@ def test_a_hidden_realization_file_counts_as_helloNGEN_sh_would_see_it(run_folde
     (run_folder / "config" / ".old_realization.json").write_text("{}")
     done, out = prepared(run_folder, setup(CFE))
     assert done.returncode == 1 and "config/.old_realization.json" in done.stderr and not out.exists()
+
+
+PREPARE = "hydrowf/ngen-realization-prepare"
+ON_1_3_0 = [("hydrowf/ngiab-simulation-realization", "0.3.0", "0.4.0"), ("hydrowf/ngiab-realization-run", "0.9.0", "0.10.0"),
+            ("hydrowf/ngiab-simulation-on-basin-realization", "0.2.0", "0.3.0")]
+
+
+def test_prepare_1_3_0_is_1_2_0_on_the_builder_image_without_models_json():
+    old, new = entry(PREPARE, "1.2.0"), entry(PREPARE, "1.3.0")
+    assert new.model_dump(exclude={"version", "image", "title"}) == old.model_dump(exclude={"version", "image", "title"})
+    assert new.image.startswith("ghcr.io/aquaveo/ngen-realization-builder@sha256:") and new.image != old.image
+
+
+@pytest.mark.parametrize("id, old, new", ON_1_3_0, ids=[i for i, *_ in ON_1_3_0])
+def test_each_realization_pipeline_on_it_is_its_previous_version_with_prepare_1_3_0(id, old, new):
+    found = find_pipeline(ENTRIES, id, new).model_dump(exclude={"version"}, exclude_none=True)
+    for step in found["steps"]:
+        if step["tool"]["id"] == PREPARE:
+            assert step["tool"]["version"] == "1.3.0"
+            step["tool"]["version"] = "1.2.0"
+    assert found == find_pipeline(ENTRIES, id, old).model_dump(exclude={"version"}, exclude_none=True)
