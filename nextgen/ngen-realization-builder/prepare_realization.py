@@ -5,10 +5,9 @@ and a run folder in, the realization ngen runs on that folder out (design plain-
 
 The setup holds the models (global.formulations, and catchments' own formulations); time, global.forcing,
 output_root and routing come from the run folder's own config/realization.json, which matches its forcings. The run
-step mounts the result over that file, so ngen (CIROH's image, unchanged) runs it. Every problem that would stop
-the run, or make ngen run something other than what the setup says, fails this step, all of them listed; nothing is
-written then."""
-import functools
+step mounts the result over that file, so ngen (CIROH's image, unchanged) runs it. Files the realization names in the
+run folder, and the catchments it names, are checked here, every problem listed, and nothing is written then; how
+the models connect, and libraries in the run image, ngen itself checks as it starts."""
 import glob
 import json
 import os
@@ -18,10 +17,7 @@ from contextlib import closing
 from pathlib import Path
 
 ID = "{" "{id}" "}"        # ngen's catchment placeholder, kept split so no template engine fills it
-MODELS = Path(__file__).with_name("models.json")     # what the run image's models take and give: probe.py, at build
 REALIZATION = os.path.join("config", "realization.json")      # where NGIAB's preparation writes it
-KEYS = {"SLOTH": "sloth", "NoahOWP": "nom", "CFE": "cfe", "CASAM": "casam", "SNOW17": "snow17",   # model_type_name
-        "bmi_fortran_sac": "sac-sma", "bmi_lstm": "lstm", "bmi_rust": "lstm_rust", "DeltaModelBmi": "dhbv2"}
 
 
 def fail(message):
@@ -44,18 +40,10 @@ def modules(formulations):
 
 def library_found(library, run_dir):
     """As ngen's AbstractCLibBmiAdapter on Linux: the path, else .so <-> .dylib, else the path + .so. ngen runs in
-    the run folder; a path outside it is in the run image, whose libraries models.json lists (None: not checked)."""
+    the run folder; an absolute path is in the run image, which ngen checks as it loads it."""
     base, ext = os.path.splitext(library)
     tried = [library, {".so": base + ".dylib", ".dylib": base + ".so"}.get(ext, library + ".so")]
-    if os.path.isabs(library):
-        # shortcut: models.json lists /dmod/shared_libs/* only, where NGIAB's models are; list more if a realization
-        # loads a library from elsewhere in the run image
-        listed = (described() or {}).get("libraries")
-        if listed is None:
-            note(f"library_file {library} isn't checked: models.json lists no libraries")
-            return True
-        return any(path in listed for path in tried)
-    return any(os.access(os.path.join(run_dir, path), os.R_OK) for path in tried)
+    return os.path.isabs(library) or any(os.access(os.path.join(run_dir, path), os.R_OK) for path in tried)
 
 
 def catchments(run_dir):
@@ -67,88 +55,9 @@ def catchments(run_dir):
         fail(f"can't read the catchments from {os.path.basename(gpkg)}: {err}")
 
 
-@functools.cache
-def described():
-    """models.json, or None where there is none (the script run on its own, as the tests do)."""
-    try:
-        return json.loads(MODELS.read_text())
-    except FileNotFoundError:
-        return None
-
-
-def note(text):
-    print(f"ngen-realization-prepare: {text}", flush=True)
-
-
-def sloth_outputs(module):
-    """SLoTH outputs the constants its model_params name: "<name>(<size>,<type>,<units>,<location>)"."""
-    return {k.split("(")[0]: k.split("(")[1].split(",")[2] for k in module["params"].get("model_params") or {}}
-
-
-def convertible(given, wanted, groups):
-    """Whether ngen converts `given` units into `wanted`; units UDUNITS can't read (group None), or that the image
-    doesn't describe, aren't judged."""
-    have, want = groups.get(given), groups.get(wanted)
-    return not (have and want and have != want)
-
-
-def connection_problems(formulation, where=""):
-    """Whether each input of each module in `formulation` gets a value ngen can use (design
-    run-time-connection-check.md): ngen reads an input by its variables_names_map name (else its own), from the
-    forcing or another module's output, and runs a misspelt input name as if it weren't there, passes values whose
-    units it can't convert as they are, and takes one of two sources of a name by the name alone."""
-    known = described()
-    if known is None:
-        note(f"{where}the connections aren't checked: there's no {MODELS}")
-        return []
-    parts = formulation["params"].get("modules") or [formulation]
-    models = [KEYS.get(m["params"].get("model_type_name")) for m in parts]
-    names = [m["params"].get("variables_names_map") or {} for m in parts]
-    own = [sloth_outputs(part) if model == "sloth" else known["models"].get(model, {}).get("outputs", {})
-           for part, model in zip(parts, models)]
-    shown = [m["params"].get("model_type_name", m.get("name")) for m in parts]     # as the realization names it
-    unknown = [shown[n] for n, model in enumerate(models) if model not in known["models"]]   # outputs unknown
-    offers = {}                                               # a name -> [(module index, module, units)]
-    for n in range(len(parts)):
-        for output, units in own[n].items():
-            offers.setdefault(names[n].get(output, output), []).append((n, shown[n], units))
-    found = []
-    for n, model in enumerate(models):
-        what = shown[n]
-        if model not in known["models"]:
-            if names[n]:
-                note(f"{where}{what}: a model this image doesn't describe, its connections aren't checked")
-            continue
-        inputs, outputs = known["models"][model]["inputs"], own[n]
-        found += [f"{where}{what} has no input {put} (its inputs: {', '.join(inputs)})"
-                  for put in names[n] if put not in inputs and put not in outputs]     # an output's: a rename
-        for put, wanted in inputs.items():
-            source = names[n].get(put, put)
-            given = [o for o in offers.get(source, []) if o[0] != n]
-            if source in known["forcing"]:
-                given.append((None, "the forcing", known["forcing"][source]))
-            if not given and unknown:
-                note(f"{where}{what}.{put} reads {source}: not checked, {', '.join(unknown)} may give it")
-            elif not given:
-                found.append(f"{where}{what}.{put} reads {source}, which no module and no forcing variable gives")
-            elif len(given) > 1:
-                found.append(f"{where}{what}.{put} reads {source}, which {' and '.join(g[1] for g in given)} "
-                             f"all give: ngen stops at start-up on a name two sources give")
-            elif not convertible(given[0][2], wanted, known["units"]):
-                found.append(f'{where}{what}.{put} reads {source} from {given[0][1]} in "{given[0][2]}", which '
-                             f'doesn\'t convert into "{wanted}": ngen would pass the values as they are')
-            elif given[0][0] is not None and given[0][0] > n:
-                note(f"{where}{what}.{put} reads {given[0][1]}'s {source} from the time step before (it runs later)")
-    main = formulation["params"].get("main_output_variable")
-    units = next((own[n][main] for n in reversed(range(len(own))) if main in own[n]), None)   # by its own name;
-    if units and not convertible(units, "m", known["units"]):                                # the last one ngen reads
-        note(f'{where}the main output {main} is in "{units}", not a depth: ngen passes it as it is')
-    return found
-
-
 def formulation_problems(formulations, run_dir, ids, where=""):
     """What would stop `formulations` running; ids() gives the catchments they run in (read only if needed)."""
-    found = [p for formulation in formulations for p in connection_problems(formulation, where)]
+    found = []
     for formulation in modules(formulations):
         params, name = formulation["params"], formulation["name"]
         what = f"{where}{name} {params.get('model_type_name', '')}".strip()
@@ -233,8 +142,7 @@ def prepare(setup_path, run_dir, out):
     if not isinstance(config, dict) or not isinstance(config.get("global"), dict) \
             or not isinstance(config["global"].get("formulations"), list):
         fail("the model setup has no global.formulations to run")
-    try:            # a file isn't schema-checked as a config is: say, don't crash; problems() reads it too (its
-        # other input, models.json, comes from the probe, and a test keeps it equal to the image's)
+    try:            # a file isn't schema-checked as a config is: say, don't crash; problems() reads it too
         forcing = folder["global"]["forcing"]
         realization = {"global": {**config["global"], "forcing": forcing},
                        **{key: folder[key] for key in ("time", "output_root", "routing") if key in folder}}

@@ -168,11 +168,11 @@ my-extern/my_cfe/cat-*.ini       ← the basin's config/cat_config/CFE/*.ini fro
 
 - **Python models**: ngen imports `python_type`, so `extern/` would have to be on `PYTHONPATH`, and its dependencies
   in the image's Python. Not checked.
-- **A library at an absolute path in another image** (bring your own image): prepare refuses an absolute library
-  `models.json` doesn't list. That change belongs to that path, not this one.
+- **A library at an absolute path in another image** (bring your own image): prepare 1.2.0 refuses an absolute
+  library `models.json` doesn't list; prepare 1.3.0 (no `models.json`) leaves absolute paths to ngen.
 - Options (b) and (c) for configs.
-- **The studio's Connections graph** draws a model the catalog doesn't describe as a red "not in the catalog" box.
-  Making it grey is a separate studio change.
+- **The studio's Connections graph** drew a model the catalog doesn't describe as a red "not in the catalog" box.
+  Removed instead (2026-12-22): studio no longer draws the graph, and the catalog is withdrawn.
 
 ## 8. Risks
 

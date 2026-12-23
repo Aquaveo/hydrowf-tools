@@ -64,20 +64,23 @@ Paths start at the run folder, where the run mounts your folder as `extern/`:
 ```
 
 Give your model a `model_type_name` none of CIROH's models use (not `CFE`, `NoahOWP`, `SLOTH`, ...): the prepare
-step checks a model with one of their names against CIROH's model of that name.
+step of the earlier pipeline versions (before 0.4.0 / 0.3.0 / 0.10.0) checks a model with one of their names against
+CIROH's model of that name.
 
 Your model can be a module of a `bmi_multi` chain with CIROH's models. Its inputs connect by name, as any module's do:
 to a forcing variable or an earlier module's output, through `variables_names_map`.
 
 ## 4. Run
 
-Give your upload as the `extern` input of `hydrowf/ngiab-simulation-realization` (0.3.0),
-`hydrowf/ngiab-simulation-on-basin-realization` (0.2.0) or `hydrowf/ngiab-realization-run` (0.9.0).
+Give your upload as the `extern` input of `hydrowf/ngiab-simulation-realization` (0.3.0 or later),
+`hydrowf/ngiab-simulation-on-basin-realization` (0.2.0 or later) or `hydrowf/ngiab-realization-run` (0.9.0 or later).
 
 Before ngen starts, the prepare step checks that `library_file` and each catchment's `init_config` are in the folder
-("init_config ./extern/my_model/{{id}}.ini has no file for 3 of 40 catchments, e.g. ..."). It doesn't know your
-model's variables, so it notes its connections rather than checking them. A library that doesn't load fails during
-the run, in ngen's log.
+("init_config ./extern/my_model/{{id}}.ini has no file for 3 of 40 catchments, e.g. ..."). How the models connect
+is left to ngen, as it starts: an input nothing gives, or a library that doesn't load, stops the run, in ngen's log.
+Two mistakes don't stop it, so look for them: a `variables_names_map` key that isn't one of the model's inputs is
+ignored (the model runs on its default), and units ngen can't convert log a "Unit conversion failure" warning and
+pass the values as they are.
 
 The run's output folder (`run`) holds a copy of your `extern/` folder, library and configs included: publishing a
 run's output publishes them too.

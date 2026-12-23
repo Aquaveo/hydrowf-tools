@@ -2,7 +2,8 @@
 
 > The model catalog this design describes (a published config the builder checked connections against) is gone:
 > ngiab-run checks every connection against its own image's models instead, see
-> [run-time-connection-check.md](run-time-connection-check.md).
+> [run-time-connection-check.md](run-time-connection-check.md). That check is withdrawn too (2026-12-22): prepare
+> 1.3.0 checks no connections, ngen does as it starts.
 
 Status: accepted 2026-12-15; built in this repo: the entries in `nextgen/entries.yaml`, the builder in
 `nextgen/ngen-realization-builder/`, the probe in `nextgen/ngiab-models-catalog/`, the tests in
