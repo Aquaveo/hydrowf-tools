@@ -1,0 +1,21 @@
+#!/bin/sh
+# run-ngen <run folder> [processes]: run ngen on an NGIAB-layout run folder (config/*.gpkg, config/realization.json).
+# No routing in this image: ngen gets a copy of the realization without its "routing" block; the folder's file is left as is.
+set -eu
+cd "$1"
+procs=${2:-1}
+gpkg=$(ls config/*.gpkg | head -n 1)
+realization=/tmp/realization.json
+out=$(python -c 'import json, sys; r = json.load(open(sys.argv[1])); r.pop("routing", None); json.dump(r, open(sys.argv[2], "w")); print(r.get("output_root") or "outputs/ngen")' config/realization.json "$realization")
+mkdir -p "$out"
+if [ "$procs" -gt 1 ]; then
+  /dmod/bin/partitionGenerator "$gpkg" "$gpkg" "partitions_$procs.json" "$procs" '' ''
+  mpirun -n "$procs" /dmod/bin/ngen-parallel "$gpkg" all "$gpkg" all "$realization" "$(pwd)/partitions_$procs.json"
+else
+  /dmod/bin/ngen-serial "$gpkg" all "$gpkg" all "$realization"
+fi
+# a model can end the process with status 0 after a fatal error (Noah-OWP's Fortran stop): no output means the run failed
+if [ -z "$(ls -A "$out")" ]; then
+  echo "run-ngen: ngen exited 0 but wrote nothing to $out: the run failed (see the model's error above)" >&2
+  exit 1
+fi
