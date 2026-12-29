@@ -30,8 +30,8 @@ docker build --build-arg HYDROWF_TOOL="$(cat tool.json)" -t localhost/ngen-owp-o
 kind load docker-image localhost/ngen-owp-only:<version> --name hydrowf     # the dev cluster
 ```
 
-`HYDROWF_TOOL` is passed by hand. The tag release in `images.yml` doesn't pass it yet, so an image it builds has an
-empty `org.hydrowf.tool`. Pass it there before releasing this tool to ghcr.io.
+Locally, `HYDROWF_TOOL` is passed by hand, as above. CI (`images.yml`) passes `tool.json` itself and fails the
+build if the image's `org.hydrowf.tool` differs from it.
 
 In the dev registry, `hydrowf/ngen-run-owp@0.1.1` names `localhost/ngen-owp-only:0.1.1`. Don't use 0.1.0: its older
 Noah-OWP fails on current configs and the run is reported as successful.

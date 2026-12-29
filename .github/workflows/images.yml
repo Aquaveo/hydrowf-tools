@@ -7,6 +7,8 @@ name: tool images
 # version. A published version is never replaced: a changed image needs a new tag. The job summary
 # gives the image's digest, which its registry entry (<group>/entries.yaml here) pins.
 # Pull requests build and scan the tools they change.
+# A tool with a tool.json gets it as label org.hydrowf.tool (its Dockerfile: ARG HYDROWF_TOOL, LABEL
+# org.hydrowf.tool=$HYDROWF_TOOL); the job fails if the image doesn't carry it.
 #
 # The first publish of a tool creates a PRIVATE package: make it public once in GitHub -> Packages ->
 # <tool> -> Package settings -> Change visibility, so clusters can pull it without credentials.
@@ -57,6 +59,12 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      - name: Contract label           # <dir>/tool.json, if any, as the image's org.hydrowf.tool (the studio reads it)
+        if: hashFiles(format('{0}/tool.json', matrix.dir)) != ''
+        env:
+          DIR: ${{ matrix.dir }}
+        run: echo "HYDROWF_TOOL=$(jq -c . "$DIR/tool.json")" >> "$GITHUB_ENV"
+
       - name: Build (amd64)
         uses: docker/build-push-action@v6
         with:
@@ -64,10 +72,22 @@ jobs:
           platforms: linux/amd64
           load: true                     # into the runner's Docker: scanned, then pushed as is
           tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+          build-args: HYDROWF_TOOL         # no value: buildx reads it from the environment (JSON stays out of the action's CSV parsing)
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ env.VERSION }}
+
+      - name: Check the contract label
+        if: env.HYDROWF_TOOL != ''
+        env:
+          DIR: ${{ matrix.dir }}
+        run: |
+          label=$(docker inspect --format '{{index .Config.Labels "org.hydrowf.tool"}}' "$IMAGE:$VERSION")
+          if [ "$(jq -cS . <<<"$label" 2>/dev/null)" != "$(jq -cS . <<<"$HYDROWF_TOOL")" ]; then
+            echo "::error::$IMAGE:$VERSION: label org.hydrowf.tool is not $DIR/tool.json (does the Dockerfile have ARG HYDROWF_TOOL?)"
+            exit 1
+          fi
 
       - name: Scan with Grype (report only)
         uses: anchore/scan-action@v7
